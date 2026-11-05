@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Faturas | Painel com Login</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<style>
+:root{--bg:#f3f6fb;--surface:#fff;--ink:#17243a;--muted:#68778d;--line:#e3e9f2;--blue:#2767c7;--blue2:#eaf2ff;--green:#16845b;--red:#c44747;--amber:#b7791f;--cA:#2767c7;--cB:#d99a1c;--cC:#9aa7ba;--shadow:0 6px 22px rgba(25,48,82,.07)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",Inter,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.hidden{display:none!important}
+
+/* LOGIN */
+#loginScreen{position:fixed;inset:0;background:var(--bg);display:flex;justify-content:center;align-items:center;z-index:99999}
+.login-card{background:var(--surface);padding:30px;border-radius:12px;box-shadow:var(--shadow);width:340px;max-width:92vw;border:1px solid var(--line)}
+.login-card h2{margin:0 0 6px;font-size:20px;color:var(--blue)}
+.login-field{display:grid;gap:6px;margin-bottom:12px}.login-field label{font-size:12px;font-weight:700}
+.login-field input,.pw-box input{border:1px solid #d5deea;border-radius:8px;padding:8px 10px;width:100%}
+#pwOverlay{position:fixed;inset:0;background:rgba(20,36,61,.55);display:flex;justify-content:center;align-items:center;z-index:100000}
+.pw-box{background:#fff;border-radius:12px;padding:24px;width:380px;max-width:92vw;display:grid;gap:10px}
+
+.app{display:none;grid-template-columns:230px minmax(0,1fr);min-height:100vh}.app.logged{display:grid}
+.sidebar{background:#14243d;color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:11px;padding:0 8px}.brand-mark{width:36px;height:36px;border-radius:11px;background:#2f79df;display:grid;place-items:center;font-weight:800}.brand strong{display:block}.brand small{color:#9fb1ca}
+.nav{display:grid;gap:6px}.nav button{border:0;background:transparent;color:#c4d0e0;text-align:left;padding:11px 12px;border-radius:9px;display:flex;gap:11px;align-items:center}.nav button.active,.nav button:hover{background:#243b5e;color:#fff}
+.side-note{margin-top:auto;font-size:11px;color:#8ea3c0;padding:0 8px}
+main{padding:24px;min-width:0}.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px;flex-wrap:wrap}.topbar h1{font-size:23px;margin:0 0 2px}.sub{color:var(--muted);font-size:13px}.top-actions{display:flex;gap:9px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;padding:8px 13px;border-radius:9px;font-weight:600;display:inline-block}.btn:hover{border-color:#b9c8df}.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}.btn.danger{color:var(--red)}.btn[disabled]{opacity:.45;cursor:not-allowed}.btn.sm{padding:4px 9px;font-size:12px}
+.page{display:none}.page.active{display:block}
+.card,.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.panel{padding:16px;min-width:0}.panel h2{font-size:14px;margin:0 0 12px}.panel h2 small{color:var(--muted);font-weight:500;margin-left:6px}
+.filterbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:11px 14px;margin-bottom:14px}
+.fgroup{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.fgroup>span{font-size:12px;color:var(--muted);font-weight:600}
+.fgroup select,.fgroup input[type=date]{border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:#fff}
+.chip{border:1px solid var(--line);background:#f7f9fd;border-radius:20px;padding:3px 11px;font-size:12px}.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin-bottom:14px}
+.kpi{padding:12px 14px}.kpi .l{font-size:11px;color:var(--muted);font-weight:600}.kpi .v{font-size:20px;font-weight:700;margin:3px 0 1px;letter-spacing:-.4px}.kpi .h{font-size:11px;color:var(--muted)}.kpi.green .v{color:var(--green)}.kpi.red .v{color:var(--red)}.kpi.amber .v{color:var(--amber)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-bottom:14px}.wide{grid-column:1/-1}
+.hb{display:grid;grid-template-columns:minmax(80px,150px) 1fr auto;gap:9px;align-items:center;width:100%;border:0;background:transparent;padding:4px 5px;border-radius:7px;text-align:left;font-size:12px}
+.hb:hover:not([disabled]){background:#f3f7fd}.hb.sel{background:var(--blue2);outline:1px solid #b8d0f6}.hl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb b{font-weight:600;font-variant-numeric:tabular-nums}
+.ht{height:11px;background:#eef2f8;border-radius:6px;overflow:hidden}.ht i{display:block;height:100%;background:var(--blue);border-radius:6px}.ht i.g{background:#8e9bb0}.ht i.a{background:var(--amber)}.ht i.r{background:var(--red)}.ht i.ok{background:var(--green)}
+.cols{display:flex;gap:6px;align-items:flex-end;height:190px;overflow-x:auto;padding-top:6px}
+.col{flex:1 0 34px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;border:0;background:transparent;padding:0 1px;font-size:11px;border-radius:6px}
+.col:hover{background:#f3f7fd}.col.sel{background:var(--blue2)}.col .bar{width:100%;max-width:38px;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px}.col .bar.r{background:var(--red)}.col .bar.a{background:var(--amber)}.col .bar.ok{background:var(--green)}.col b{font-weight:600;font-size:10.5px;white-space:nowrap}.col span{color:var(--muted);margin-top:3px;white-space:nowrap}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--muted);margin-top:8px;flex-wrap:wrap}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.empty{color:var(--muted);padding:12px;text-align:center;font-size:12px}.muted{color:var(--muted)}.mini{font-size:11px;color:var(--muted)}
+.pill{display:inline-flex;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap;background:#eef1f6;color:#52627a}.pill.green{background:#e3f6ee;color:var(--green)}.pill.amber{background:#fff2da;color:#8a5a0a}.pill.red{background:#fde9e9;color:var(--red)}.pill.blue{background:var(--blue2);color:var(--blue)}
+.pill.A{background:#e1ecfb;color:var(--cA)}.pill.B{background:#fdf0d4;color:#8a5a0a}.pill.C{background:#eceff4;color:#586577}
+.alert{border-radius:9px;padding:9px 12px;font-size:12px;margin:6px 0;background:#fff5e5;border:1px solid #f3d8a7;color:#81530c}.alert.info{background:#edf4ff;border-color:#cfe0fb;color:#2b5791}.alert.ok{background:#e9f7f0;border-color:#bfe5d2;color:#116443}.alert.err{background:#fdeeee;border-color:#f2c4c4;color:#9b2f2f}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.field{display:grid;gap:5px}.field.full{grid-column:1/-1}.field label{font-size:12px;font-weight:700;color:#42516a}
+.field input,.field select,.field textarea,.filters input,.filters select,.ctl input,.ctl select{border:1px solid #d5deea;border-radius:8px;padding:8px 10px;background:#fff;width:100%}
+.calc-box{background:#f5f8fd;border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}.calc-box span{display:block;color:var(--muted);font-size:11px}
+.form-actions,.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.form-actions{justify-content:flex-end;margin-top:16px}.toolbar{margin-bottom:12px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:9px;margin-bottom:12px}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:68vh}table{width:100%;border-collapse:collapse;min-width:900px;font-size:13px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}th{background:#f6f9fd;position:sticky;top:0;font-size:12px;user-select:none;z-index:1}th[data-sort]{cursor:pointer}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}tr:hover td{background:#fafcff}tr.clk{cursor:pointer}
+.pager{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.drop{display:block;border:2px dashed #b9c8df;border-radius:12px;padding:26px;text-align:center;background:#f8fbff;cursor:pointer}.drop.over,.drop:hover{border-color:var(--blue);background:var(--blue2)}.drop strong{display:block;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}.stats div{background:#f5f8fd;border-radius:9px;padding:9px 11px}.stats b{display:block;font-size:18px}.stats span{font-size:11px;color:var(--muted)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}.row label{font-size:13px}
+ul.errs{max-height:150px;overflow:auto;font-size:12px;margin:6px 0;padding-left:18px}
+.tag-container{display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow-y:auto;padding:6px;background:#f8fafc;border:1px solid var(--line);border-radius:8px}
+.tag-fat{background:var(--blue2);color:var(--blue);border:1px solid #c3d9fb;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600}
+.cond-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+/* ABC */
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}.ctl label{font-size:11px;font-weight:700;color:#42516a;display:block;margin-bottom:4px}
+.abc-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:14px 0}
+.abc-card{padding:12px 14px;border-left:5px solid var(--cC)}.abc-card.A{border-left-color:var(--cA)}.abc-card.B{border-left-color:var(--cB)}.abc-card .v{font-size:19px;font-weight:700}.abc-card .l{font-size:11px;color:var(--muted);font-weight:600}
+.pareto svg{width:100%;height:auto;display:block}.pareto text{font-size:10px;fill:#52627a}.pa{fill:var(--cA)}.pb{fill:var(--cB)}.pc{fill:var(--cC)}
+ul.ins{margin:6px 0 0;padding-left:18px;font-size:13px}ul.ins li{margin:4px 0}
+/* Insights + batch + auditoria */
+.insight-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+.batch-bar{padding:8px 12px;background:#eaf2ff;border:1px solid #c3d9fb;border-radius:9px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+.batch-bar strong{color:var(--blue);font-size:15px}
+.rowsel{width:auto!important;padding:0!important;margin:0}
+.audit-row td{font-size:12px;vertical-align:top}
+.audit-row .det{color:var(--muted);font-size:11px;white-space:normal;max-width:400px}
+.audit-action{display:inline-block;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:600;background:#eef1f6}
+.audit-action.create{background:#e3f6ee;color:var(--green)}
+.audit-action.update{background:#fff2da;color:#8a5a0a}
+.audit-action.delete{background:#fde9e9;color:var(--red)}
+.audit-action.bulk{background:#e1ecfb;color:var(--blue)}
+.audit-action.auth{background:#eceff4;color:#586577}
+@media(max-width:1000px){.grid2,.form-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{position:static;height:auto;padding:10px;gap:10px}.nav{grid-template-columns:repeat(4,1fr)}.nav button{justify-content:center;padding:9px 4px;font-size:12px}.side-note{display:none}.filters{grid-template-columns:1fr}main{padding:14px}.charts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <div class="login-card">
+    <h2>Controle de Faturas</h2>
+    <p class="muted" style="margin-top:0;font-size:12px">Identifique-se para acessar o painel.</p>
+    <form id="loginForm" autocomplete="off">
+      <div class="login-field"><label for="loginUser">Usuário</label><input type="text" id="loginUser" required autocomplete="username"></div>
+      <div class="login-field"><label for="loginPass">Senha</label><input type="password" id="loginPass" required autocomplete="current-password"></div>
+      <div id="loginError" class="alert err hidden" style="margin-bottom:10px"></div>
+      <button type="submit" class="btn primary" style="width:100%">Entrar</button>
+      <button type="button" id="resetAdmin" style="background:none;border:0;color:#68778d;font-size:11px;margin-top:12px;text-decoration:underline;cursor:pointer;width:100%">Esqueci a senha / redefinir acesso</button>
+    </form>
+  </div>
+</div>
+
+<div id="pwOverlay" class="hidden">
+  <form class="pw-box" id="pwForm">
+    <h2 style="margin:0">Defina uma nova senha</h2>
+    <div class="muted" style="font-size:12px">Por segurança, troque a senha provisória antes de continuar (mínimo 8 caracteres).</div>
+    <input type="password" id="pwNew" placeholder="Nova senha" required minlength="8" autocomplete="new-password">
+    <input type="password" id="pwNew2" placeholder="Repita a nova senha" required minlength="8" autocomplete="new-password">
+    <div id="pwMsg"></div>
+    <button class="btn primary" type="submit">Salvar senha</button>
+  </form>
+</div>
+
+<div class="app" id="appRoot">
+<aside class="sidebar">
+  <div class="brand"><div class="brand-mark">F</div><div><strong>Controle de Faturas</strong><small id="userBadge">Sessão ativa</small></div></div>
+  <nav class="nav">
+    <button class="active" data-page="dashboard"><span>▦</span>Dashboard</button>
+    <button data-page="abc"><span>◭</span>Curva ABC</button>
+    <button data-page="consulta"><span>☷</span>Faturas</button>
+    <button data-page="cadastro"><span>＋</span>Cadastro</button>
+    <button data-page="dados"><span>⇅</span>Importar e backup</button>
+    <button data-page="conta"><span>🔑</span>Minha conta</button>
+    <button data-page="usuarios" id="navUsuarios" class="hidden"><span>👤</span>Usuários</button>
+    <button data-page="auditoria" id="navAuditoria" class="hidden"><span>📋</span>Auditoria</button>
+  </nav>
+  <div class="side-note"><button class="btn sm danger" id="logoutBtn" style="width:100%">Sair da conta</button></div>
+</aside>
+<main>
+<header class="topbar">
+  <div><h1 id="pageTitle">Dashboard</h1><div class="sub" id="pageSub"></div></div>
+  <div class="top-actions"><button class="btn" id="exportTop">↓ Backup</button><button class="btn primary" id="newTop">＋ Nova fatura</button></div>
+</header>
+
+<!-- DASHBOARD -->
+<section class="page active" id="page-dashboard">
+  <div class="card filterbar" id="filterbar"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="panel wide" style="margin-bottom:14px">
+    <h2>Insights financeiros e logísticos <small>respeitam os filtros do dashboard</small></h2>
+    <div class="insight-kpis" id="insightKpis"></div>
+    <div class="grid2">
+      <div>
+        <h2>Fluxo de caixa projetado <small>pendências por vencimento</small></h2>
+        <div id="insightFluxo"></div>
+      </div>
+      <div>
+        <h2>Scorecard de transportadoras</h2>
+        <div class="table-wrap" style="max-height:340px"><div id="insightCarriers"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="charts">
+    <div class="panel wide">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Faturas por condição <small id="condCount">0 faturas</small></h2></div>
+      <div class="cond-bar" id="condChips"></div><div id="cCondicaoList"></div>
+    </div>
+    <div class="panel"><h2>Gasto por tomador</h2><div id="cTomador"></div></div>
+    <div class="panel"><h2>Situação das faturas</h2><div id="cStatus"></div></div>
+    <div class="panel"><h2>Top 10 transportadoras <small>valor das faturas</small></h2><div id="cTransp"></div></div>
+    <div class="panel"><h2>Top 10 preço por quilo <small>menor R$/kg</small></h2><div id="cKg"></div></div>
+    <div class="panel"><h2>Top 10 valores transportados</h2><div id="cFrete"></div></div>
+    <div class="panel"><h2>Pendências por vencimento <small>aguardando / em conferência</small></h2><div id="cAging"></div></div>
+    <div class="panel wide"><h2>Gasto mensal <small>por mês de vencimento</small></h2><div class="cols" id="cMes"></div></div>
+    <div class="panel wide"><h2>Preço por quilo mensal <small>R$/kg</small></h2><div class="cols" id="cMesKg"></div></div>
+    <div class="panel wide"><h2>Prazo de envio até o vencimento <small>dias · só faturas já enviadas</small></h2><div class="cols" id="cPrazo"></div>
+      <div class="legend"><span><i style="background:var(--blue)"></i>Dentro do prazo (5+ dias)</span><span><i style="background:var(--amber)"></i>Data limite (4 dias)</span><span><i style="background:var(--red)"></i>Fora do prazo (3 dias ou menos)</span></div></div>
+    <div class="panel wide"><h2>Alertas de qualidade <small id="alertCount"></small></h2><div id="cAlerts"></div></div>
+  </div>
+</section>
+
+<!-- CURVA ABC -->
+<section class="page" id="page-abc">
+  <div class="panel">
+    <div class="ctl">
+      <div><label for="abcDim">Analisar por</label><select id="abcDim"><option value="transp">Transportadora</option><option value="tomador">Tomador</option><option value="titulo">Fatura (título)</option></select></div>
+      <div><label for="abcMet">Critério</label><select id="abcMet"><option value="valor">Valor das faturas (R$)</option><option value="frete">Valor transportado (R$)</option><option value="peso">Quilos transportados</option><option value="qtd">Nº de faturas</option></select></div>
+      <div><label for="abcA">Corte A (%)</label><input type="number" id="abcA" min="50" max="95" step="1" value="80"></div>
+      <div><label for="abcB">Corte B (%)</label><input type="number" id="abcB" min="60" max="99" step="1" value="95"></div>
+      <div><label for="abcTop">Itens no gráfico</label><select id="abcTop"><option>10</option><option>15</option><option selected>20</option><option>30</option><option>40</option></select></div>
+      <div><button class="btn" id="abcCsv" style="width:100%">↓ Exportar CSV</button></div>
+    </div>
+    <div class="mini" id="abcScope" style="margin-top:8px"></div>
+    <div id="abcMsg"></div>
+  </div>
+  <div class="abc-cards" id="abcCards"></div>
+  <div class="panel pareto" style="margin-bottom:14px"><h2>Gráfico de Pareto <small id="abcParetoNote"></small></h2><div id="abcChart"></div>
+    <div class="legend"><span><i style="background:var(--cA)"></i>Classe A</span><span><i style="background:var(--cB)"></i>Classe B</span><span><i style="background:var(--cC)"></i>Classe C</span><span>Linha = % acumulado (eixo direito)</span></div></div>
+  <div class="grid2">
+    <div class="panel"><h2>Leitura automática</h2><ul class="ins" id="abcInsights"></ul></div>
+    <div class="panel"><h2>Classe ABC × prazo de envio <small>faturas enviadas</small></h2><div id="abcMatrix"></div></div>
+  </div>
+  <div class="panel"><h2>Ranking completo <small id="abcCount"></small></h2>
+    <div class="table-wrap"><table><thead><tr><th class="num">#</th><th>Item</th><th class="num">Valor do critério</th><th class="num">%</th><th class="num">% acum.</th><th>Classe</th><th class="num">Faturas</th><th class="num">Kg</th><th class="num">R$/kg</th><th class="num">Frete % NF</th><th class="num">% fora do prazo</th><th class="num">Dias médios</th></tr></thead><tbody id="abcRows"></tbody></table></div>
+    <div class="mini" style="margin-top:8px">Clique numa linha para abrir as faturas do item. A classe é definida pelo acumulado anterior ao item: o item que cruza o corte continua na classe anterior. "Frete % NF" = valor transportado ÷ valor da fatura.</div></div>
+</section>
+
+<!-- FATURAS -->
+<section class="page" id="page-consulta">
+  <div class="panel">
+    <div class="toolbar"><div><h2 style="margin:0">Consulta de faturas</h2><div class="mini" id="tableCount"></div></div><div class="top-actions"><button class="btn" id="csvBtn">↓ CSV</button><button class="btn" id="xlsBtn">↓ Excel</button><button class="btn primary" id="newFromList">＋ Nova fatura</button></div></div>
+    <div class="filters"><input id="search" placeholder="Buscar título, tomador ou transportadora..."><select id="filterStatus"></select><select id="filterTomador"></select><select id="filterTransportadora"></select></div>
+    <div class="batch-bar hidden" id="batchBar">
+      <strong id="batchCount">0</strong> selecionada(s)
+      <button class="btn sm" id="batchStatus">Alterar status</button>
+      <button class="btn sm danger" id="batchDelete">Excluir</button>
+      <button class="btn sm" id="batchClear">Limpar seleção</button>
+    </div>
+    <div class="table-wrap"><table><thead><tr id="thead"></tr></thead><tbody id="invoiceRows"></tbody></table></div>
+    <div class="pager"><span id="pageInfo"></span><span><button class="btn sm" id="prevP">‹ Anterior</button> <button class="btn sm" id="nextP">Próxima ›</button></span></div>
+  </div>
+</section>
+
+<!-- CADASTRO -->
+<section class="page" id="page-cadastro">
+  <div class="panel">
+    <div class="toolbar"><div><h2 id="formTitle" style="margin:0">Cadastrar nova fatura</h2><div class="mini">Campos com * são obrigatórios.</div></div><span class="pill blue" id="formMode">NOVO REGISTRO</span></div>
+    <form id="invoiceForm">
+      <input type="hidden" id="recordId">
+      <div class="form-grid">
+        <div class="field"><label for="tomador">Tomador *</label><input id="tomador" list="dlTomador" required><datalist id="dlTomador"></datalist></div>
+        <div class="field"><label for="transportadora">Transportadora *</label><input id="transportadora" list="dlTransp" required><datalist id="dlTransp"></datalist></div>
+        <div class="field"><label for="titulo">Número do título *</label><input id="titulo" required></div>
+        <div class="field"><label for="valor">Valor da fatura (R$) *</label><input id="valor" required inputmode="decimal" placeholder="0,00"></div>
+        <div class="field"><label for="vencimento">Data de vencimento *</label><input id="vencimento" type="date" required></div>
+        <div class="field"><label for="peso">Quilos transportados</label><input id="peso" inputmode="decimal"></div>
+        <div class="field"><label for="frete">Valor transportado (R$)</label><input id="frete" inputmode="decimal"></div>
+        <div class="field"><label for="status">Status *</label><select id="status" required></select></div>
+        <div class="field"><label for="recebimento">Data de recebimento</label><input id="recebimento" type="date"></div>
+        <div class="field"><label for="envio">Data de envio para pagamento</label><input id="envio" type="date"></div>
+        <div class="field full"><label for="anexoPdf">Anexar PDF da fatura (até 5 MB)</label><input type="file" id="anexoPdf" accept=".pdf,application/pdf"><div class="mini" id="pdfStatus"></div><label class="hidden" id="rmPdfWrap" style="font-weight:400"><input type="checkbox" id="rmPdf" style="width:auto"> Remover o anexo atual</label></div>
+        <div class="field full"><label for="observacao">Observações</label><textarea id="observacao" rows="2"></textarea></div>
+      </div>
+      <div id="formAlerts"></div>
+      <div class="calc-box"><div><span>Custo por kg</span><strong id="calcKg">—</strong></div><div><span>Dias entre recebimento e envio</span><strong id="calcProcesso">—</strong></div><div><span>Dias entre envio e vencimento</span><strong id="calcPrazo">—</strong></div></div>
+      <div class="form-actions"><button type="button" class="btn" id="clearForm">Limpar</button><button type="submit" class="btn primary">Salvar fatura</button></div>
+    </form>
+  </div>
+</section>
+
+<!-- DADOS -->
+<section class="page" id="page-dados">
+  <div class="panel" style="margin-bottom:14px">
+    <h2>Importar arquivo TXT (faturas.txt)</h2>
+    <label class="drop" id="drop"><strong>Arraste o faturas.txt aqui ou clique para escolher</strong><span class="muted">Layout de 17 colunas separadas por TAB. O arquivo é validado antes de gravar.</span><input type="file" id="txtFile" accept=".txt,.tsv,.csv,text/plain" hidden></label>
+    <div id="importPreview"></div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>Backup e restauração (JSON)</h2><p class="muted" style="margin-top:0">Guarde o backup na pasta compartilhada e importe no outro computador.</p>
+      <label class="row" style="margin:0 0 8px"><input type="checkbox" id="bkPdf"> Incluir PDFs anexados (arquivo maior)</label>
+      <div class="row" style="margin-top:0"><button class="btn primary" id="exportBtn">↓ Exportar backup</button><label class="btn" for="importFile">↑ Importar backup</label><input type="file" id="importFile" accept=".json,application/json" hidden></div></div>
+    <div class="panel"><h2>Estado do banco</h2>
+      <div class="row" style="justify-content:space-between;margin:0"><span class="muted">Registros</span><strong id="dbCount">0</strong></div>
+      <div class="row" style="justify-content:space-between"><span class="muted">PDFs anexados</span><strong id="pdfCount">0</strong></div>
+      <div class="row" style="justify-content:space-between"><span class="muted">Última importação TXT</span><strong id="lastImport">—</strong></div>
+      <div class="row" style="justify-content:space-between"><span class="muted">Armazenamento protegido</span><strong id="persistState">—</strong></div>
+      <div class="row admin-only hidden"><button class="btn danger" id="wipeBtn">Apagar todos os registros</button></div></div>
+  </div>
+</section>
+
+<!-- MINHA CONTA -->
+<section class="page" id="page-conta">
+  <div class="panel" style="max-width:460px"><h2>Alterar minha senha</h2>
+    <form id="myPassForm" style="display:grid;gap:12px"><div class="field"><label>Senha atual</label><input type="password" id="mpOld" required autocomplete="current-password"></div><div class="field"><label>Nova senha (mín. 8)</label><input type="password" id="mpNew" required minlength="8" autocomplete="new-password"></div><div class="field"><label>Repita a nova senha</label><input type="password" id="mpNew2" required minlength="8" autocomplete="new-password"></div><button class="btn primary" type="submit">Alterar senha</button></form><div id="mpMsg" style="margin-top:10px"></div></div>
+</section>
+
+<!-- USUARIOS -->
+<section class="page" id="page-usuarios">
+  <div class="grid2">
+    <div class="panel"><h2>Usuários cadastrados</h2><div class="table-wrap"><table style="min-width:0"><thead><tr><th>Usuário</th><th>Perfil</th><th>Ações</th></tr></thead><tbody id="userRows"></tbody></table></div><div class="mini" style="margin-top:8px">Operador: cadastra, edita, importa e exporta. Administrador: também exclui registros, apaga o banco e gerencia usuários.</div></div>
+    <div class="panel"><h2>Novo usuário</h2>
+      <form id="newUserForm" style="display:grid;gap:12px"><div class="field"><label>Usuário (letras, números, . _ -)</label><input type="text" id="newRegUser" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}"></div><div class="field"><label>Senha provisória (mín. 8)</label><input type="password" id="newRegPass" required minlength="8" autocomplete="new-password"></div><div class="field"><label>Perfil</label><select id="newRegRole"><option value="operador">Operador</option><option value="admin">Administrador</option></select></div><button type="submit" class="btn primary">Adicionar usuário</button></form>
+      <div id="userMsg" style="margin-top:10px"></div></div>
+  </div>
+</section>
+
+<!-- AUDITORIA -->
+<section class="page" id="page-auditoria">
+  <div class="panel">
+    <div class="toolbar"><div><h2 style="margin:0">Trilha de auditoria</h2><div class="mini" id="auditCount"></div></div>
+      <div class="top-actions"><select id="auditFilter" style="border:1px solid var(--line);border-radius:8px;padding:6px 8px"><option value="">Todas as ações</option><option value="create">Criação</option><option value="update">Edição</option><option value="delete">Exclusão</option><option value="bulk">Lote</option><option value="auth">Autenticação</option></select><button class="btn sm" id="auditClear">Limpar histórico</button></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Alvo</th><th>Detalhes</th></tr></thead><tbody id="auditRows"></tbody></table></div>
+  </div>
+</section>
+</main>
+</div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(n)||0);
+const compact=n=>new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1}).format(Number(n)||0);
+const numberBR=n=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)||0);
+const int=n=>new Intl.NumberFormat('pt-BR').format(n);
+const pc=(a,b,d=0)=>b?(a/b*100).toFixed(d).replace('.',',')+'%':'—';
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase().trim();
+const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+function dateDiff(a,b){if(!a||!b)return null;const n=Math.round((new Date(b.slice(0,10)+'T12:00:00')-new Date(a.slice(0,10)+'T12:00:00'))/864e5);return Number.isFinite(n)?n:null}
+const dateBR=s=>{if(!s)return '—';const [y,m,d]=s.slice(0,10).split('-');return `${d}/${m}/${y}`};
+const uid=()=>'fat_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
+const addMonths=(ym,n)=>{let [y,m]=ym.split('-').map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return `${y}-${String(m).padStart(2,'0')}`};
+const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const ymLabel=ym=>{if(!ym)return'';const [y,m]=ym.split('-');return MESES[+m-1].slice(0,3)+'/'+y.slice(2)};
+const sum=(a,f)=>a.reduce((t,x)=>t+(Number(x[f])||0),0);
+function download(content,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+const csvCell=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s)&&isNaN(Number(s.replace(',','.'))))s="'"+s;return `"${s.replace(/"/g,'""')}"`};
+const csvNum=n=>n==null?'':String(n).replace('.',',');
+function toast(msg,type='ok'){const d=document.createElement('div');d.className='alert '+type;d.style.cssText='position:fixed;right:18px;bottom:18px;z-index:100001;max-width:360px;box-shadow:var(--shadow)';d.textContent=msg;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
+
+/* ================= AUTENTICAÇÃO ================= */
+const USERS_KEY='faturas_users_v2',LOCK_KEY='faturas_lock_v2';
+let currentUser=null;
+async function sha(s){
+  if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return 'w'+h.toString(16);
+}
+async function hashPass(p,salt){let h=await sha(salt+'|'+p);for(let i=0;i<2000;i++)h=await sha(h+salt);return h}
+const readUsers=()=>{try{const u=JSON.parse(localStorage.getItem(USERS_KEY)||'null');return u&&typeof u==='object'?u:null}catch{return null}};
+const writeUsers=u=>{try{localStorage.setItem(USERS_KEY,JSON.stringify(u))}catch{toast('Não foi possível gravar usuários neste navegador.','err')}};
+async function mkUser(pass,role,mustChange){const salt=uid();return {salt,hash:await hashPass(pass,salt),role,mustChange:!!mustChange,created:new Date().toISOString()}}
+async function ensureUsers(){try{localStorage.removeItem('app_users')}catch{}
+  let u=readUsers();if(!u||!Object.keys(u).length){u={admin:await mkUser('carlos123','admin',true)};writeUsers(u)}return u}
+const lockInfo=()=>{try{return JSON.parse(localStorage.getItem(LOCK_KEY)||'{}')}catch{return{}}};
+const setLock=o=>{try{localStorage.setItem(LOCK_KEY,JSON.stringify(o))}catch{}};
+function loginError(m){$('loginError').textContent=m;$('loginError').classList.remove('hidden')}
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();const li=lockInfo();
+  if(li.until&&li.until>Date.now()){loginError(`Muitas tentativas. Aguarde ${Math.ceil((li.until-Date.now())/1000)}s.`);return}
+  const u=$('loginUser').value.trim().toLowerCase(),p=$('loginPass').value,users=await ensureUsers(),rec=Object.prototype.hasOwnProperty.call(users,u)?users[u]:null;
+  const ok=rec&&(await hashPass(p,rec.salt))===rec.hash;
+  if(!ok){const n=(li.n||0)+1;setLock({n,until:n>=5?Date.now()+Math.min(300000,30000*Math.pow(2,n-5)):0});loginError('Usuário ou senha incorretos.');return}
+  setLock({});sessionStorage.setItem('logged_user',u);$('loginPass').value='';$('loginError').classList.add('hidden');await checkAuth();
+});
+$('logoutBtn').addEventListener('click',()=>{sessionStorage.clear();currentUser=null;checkAuth()});
+async function checkAuth(){
+  const logged=sessionStorage.getItem('logged_user'),users=await ensureUsers(),rec=logged&&Object.prototype.hasOwnProperty.call(users,logged)?users[logged]:null;
+  if(!rec){currentUser=null;sessionStorage.clear();$('loginScreen').style.display='flex';$('appRoot').classList.remove('logged');$('pwOverlay').classList.add('hidden');return}
+  currentUser={name:logged,role:rec.role};
+  $('loginScreen').style.display='none';$('appRoot').classList.add('logged');
+  $('userBadge').textContent=`${logged} (${rec.role})`;
+  const adm=rec.role==='admin';$('navUsuarios').classList.toggle('hidden',!adm);$('navAuditoria').classList.toggle('hidden',!adm);document.querySelectorAll('.admin-only').forEach(e=>e.classList.toggle('hidden',!adm));
+  $('pwOverlay').classList.toggle('hidden',!rec.mustChange);
+  const first=!started;await startApp();if(!first)await refresh();
+  showPage('dashboard');
+}
+const isAdmin=()=>currentUser&&currentUser.role==='admin';
+async function changePassword(name,newPass){const u=await ensureUsers();u[name].salt=uid();u[name].hash=await hashPass(newPass,u[name].salt);u[name].mustChange=false;writeUsers(u)}
+$('pwForm').addEventListener('submit',async e=>{e.preventDefault();const a=$('pwNew').value,b=$('pwNew2').value;
+  if(a.length<8||a!==b||a==='carlos123'){$('pwMsg').innerHTML='<div class="alert err">As senhas devem coincidir, ter 8+ caracteres e ser diferentes da senha padrão.</div>';return}
+  await changePassword(currentUser.name,a);await logAudit('auth','senha','Senha alterada no primeiro acesso');$('pwNew').value=$('pwNew2').value='';$('pwOverlay').classList.add('hidden');toast('Senha alterada.')});
+$('myPassForm').addEventListener('submit',async e=>{e.preventDefault();const users=await ensureUsers(),rec=users[currentUser.name],a=$('mpNew').value,b=$('mpNew2').value;
+  if((await hashPass($('mpOld').value,rec.salt))!==rec.hash){$('mpMsg').innerHTML='<div class="alert err">Senha atual incorreta.</div>';return}
+  if(a.length<8||a!==b){$('mpMsg').innerHTML='<div class="alert err">A nova senha deve ter 8+ caracteres e coincidir nos dois campos.</div>';return}
+  await changePassword(currentUser.name,a);await logAudit('auth','senha','Senha alterada em Minha Conta');e.target.reset();$('mpMsg').innerHTML='<div class="alert ok">Senha alterada com sucesso.</div>'});
+async function renderUsers(){
+  if(!isAdmin())return;const u=await ensureUsers();
+  $('userRows').innerHTML=Object.keys(u).sort().map(n=>`<tr><td><strong>${esc(n)}</strong>${u[n].mustChange?' <span class="pill amber">senha provisória</span>':''}</td><td>${esc(u[n].role)}</td><td><button class="btn sm" data-ureset="${esc(n)}">Redefinir senha</button> ${n!==currentUser.name?`<button class="btn sm danger" data-udel="${esc(n)}">Excluir</button>`:''}</td></tr>`).join('');
+}
+$('newUserForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin())return;
+  const n=$('newRegUser').value.trim().toLowerCase(),p=$('newRegPass').value,r=$('newRegRole').value,u=await ensureUsers();
+  if(!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(n)){$('userMsg').innerHTML='<div class="alert err">Usuário inválido (3 a 30 caracteres, começando por letra ou número; pode usar . _ -).</div>';return}
+  if(Object.prototype.hasOwnProperty.call(u,n)){$('userMsg').innerHTML='<div class="alert err">Usuário já existe.</div>';return}
+  if(p.length<8){$('userMsg').innerHTML='<div class="alert err">Senha com no mínimo 8 caracteres.</div>';return}
+  u[n]=await mkUser(p,r==='admin'?'admin':'operador',true);writeUsers(u);await logAudit('auth','usuário '+n,'Novo usuário '+r);$('userMsg').innerHTML='<div class="alert ok">Usuário cadastrado. Ele definirá uma nova senha no primeiro acesso.</div>';e.target.reset();renderUsers()});
+
+/* ================= PARSER DO TXT ================= */
+const STATUS_REAL=['ENVIADO PARA PAGAMENTO','AGUARDANDO ANALISE','EM CONFERENCIA','CANCELADA'];
+const STATUS_VIEW=['ENVIADO PARA PAGAMENTO','AGUARDANDO ANALISE','EM CONFERENCIA','VENCIDA','CANCELADA'];
+const ALIASES={'VT':'VT TRANSPORTES/M.A.S.','BRIX':'BRIX CARGO'};
+const normName=s=>{const n=String(s??'').replace(/\s+/g,' ').trim().toUpperCase();return ALIASES[norm(n)]||n};
+const normTitulo=s=>{s=String(s??'').trim();return /^\d+\.0$/.test(s)?s.slice(0,-2):s};
+const normStatus=s=>{const n=norm(s);if(n.startsWith('ENVIADO'))return 'ENVIADO PARA PAGAMENTO';if(n.startsWith('AGUARDANDO'))return 'AGUARDANDO ANALISE';if(n.startsWith('EM CONFER'))return 'EM CONFERENCIA';if(n.startsWith('CANCEL'))return 'CANCELADA';if(n==='VENCIDA')return 'AGUARDANDO ANALISE';return ''};
+const chaveOf=r=>[r.tomador,r.transportadora,r.titulo].join('|');
+const strongKeyOf=r=>[normName(r.transportadora),normTitulo(r.titulo),Number(r.valor)||0,(r.vencimento||'').slice(0,10)].join('|');
+function parseNum(v,opts={}){
+  const raw=String(v??'').trim();let s=raw.replace(/R\$/gi,'').replace(/\s/g,'');
+  if(!s||s==='-')return {n:null};
+  let fixed=false,warn3=false;const commas=(s.match(/,/g)||[]).length;
+  if(commas>1){const i=s.lastIndexOf(',');s=s.slice(0,i).replace(/[.,]/g,'')+'.'+s.slice(i+1);fixed=true}
+  else if(commas===1)s=s.replace(/\./g,'').replace(',','.');
+  else if((s.match(/\./g)||[]).length>1){s=s.replace(/\./g,'');fixed=true}
+  else if(opts.isCurrency&&(s.match(/\./g)||[]).length===1){
+    const dec=s.split('.')[1]||'';
+    if(dec.length===3)warn3=true;
+  }
+  const n=Number(s);return Number.isFinite(n)?{n,fixed,warn3,raw}:{n:null,bad:true,raw};
+}
+const parseBR=v=>parseNum(v).n;
+function parseDate(s){const m=/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})/.exec(String(s??'').trim());if(!m)return null;let [,d,mo,y]=m.map(Number);if(y<100)y+=2000;const dt=new Date(y,mo-1,d);if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)return null;return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+function decodeBuffer(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{return new TextDecoder('windows-1252').decode(buf)}}
+function parseTXT(text){
+  const lines=text.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim());
+  if(lines.length<2)throw new Error('Arquivo vazio ou sem linhas de dados.');
+  const d=lines[0].includes('\t')?'\t':';',H=lines[0].split(d).map(norm),ix=n=>H.indexOf(n);
+  const req={tomador:'TOMADOR',venc:'DATA DE VENCIMENTO',valor:'VALOR',titulo:'NUMERO DO TITULO',transp:'TRANSPORTADORA',status:'STATUS'},col={};
+  for(const k in req){col[k]=ix(req[k]);if(col[k]<0)throw new Error('Coluna obrigatória ausente: '+req[k])}
+  Object.assign(col,{peso:ix('QUILOS TRANSPORTADO'),frete:ix('VALOR TRANSPORTADO'),envio:ix('DATA DE ENVIO PARA PAGAMENTO'),obs:ix('OBSERVACAO'),receb:ix('DATA/HORA DE RECEBIMENTO')});
+  const seen=new Map(),errors=[],fixes=[];
+  lines.slice(1).forEach((ln,i)=>{
+    const c=ln.split(d),g=k=>col[k]<0?'':(c[col[k]]??'').trim(),L=i+2;
+    const tomador=g('tomador').toUpperCase(),transportadora=normName(g('transp')),titulo=normTitulo(g('titulo')),status=normStatus(g('status'));
+    const venc=parseDate(g('venc')),valor=parseNum(g('valor'),{isCurrency:true}),peso=parseNum(g('peso')),frete=parseNum(g('frete'),{isCurrency:true});
+    const miss=[];if(!tomador)miss.push('tomador');if(!transportadora)miss.push('transportadora');if(!titulo)miss.push('título');if(!venc)miss.push('vencimento inválido');if(valor.n==null)miss.push('valor inválido');if(!status)miss.push('status desconhecido ('+g('status')+')');
+    if(g('peso')&&peso.bad)miss.push('quilos inválidos');if(g('frete')&&frete.bad)miss.push('valor transportado inválido');
+    if(g('envio')&&!parseDate(g('envio')))miss.push('data de envio inválida');
+    if(miss.length){errors.push(`Linha ${L} (título ${titulo||'?'}): ${miss.join(', ')}`);return}
+    const rawFix={};[['valor',valor],['peso',peso],['frete',frete]].forEach(([k,o])=>{if(o.fixed){rawFix[k]=o.raw;fixes.push(`Título ${titulo} (${transportadora}): ${k==='frete'?'valor transportado':k==='peso'?'quilos':'valor'} "${o.raw}" lido como ${money(o.n)}`)}});
+    if(valor.warn3)fixes.push(`⚠️ Título ${titulo} (${transportadora}): valor "${valor.raw}" tem 1 ponto com 3 casas — confirme se é milhar (ex.: 1.234 = 1234) ou decimal (1,234).`);
+    if(frete.warn3)fixes.push(`⚠️ Título ${titulo} (${transportadora}): valor transportado "${frete.raw}" tem 1 ponto com 3 casas — confirme.`);
+    const r={tomador,transportadora,titulo,valor:valor.n,vencimento:venc,peso:peso.n,frete:frete.n,status,recebimento:parseDate(g('receb'))||'',envio:parseDate(g('envio'))||'',observacao:g('obs'),origem:'txt',rawFix:Object.keys(rawFix).length?rawFix:null};
+    r.chave=chaveOf(r);
+    if(seen.has(r.chave))errors.push(`Linha ${L}: título ${titulo} duplicado no arquivo (${tomador} / ${transportadora}). Mantida a última ocorrência.`);
+    seen.set(r.chave,r);
+  });
+  return {records:[...seen.values()],errors,fixes,total:lines.length-1};
+}
+
+/* ================= BANCO (IndexedDB v3) ================= */
+const DB_NAME='ControleFaturasDB',DB_VERSION=3,STORE='faturas',ANX='anexos',AUDIT='audit';
+let db,invoices=[],view=[];
+function dataUrlToBlob(u){const m=/^data:([^;,]*)(;base64)?,(.*)$/s.exec(u);if(!m)throw new Error('dataURL inválida');const bin=atob(m[3]),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:m[1]||'application/pdf'})}
+function openDB(){return new Promise((res,rej)=>{
+  const r=indexedDB.open(DB_NAME,DB_VERSION);
+  r.onupgradeneeded=e=>{const d=r.result,t=r.transaction;
+    if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id'});
+    if(!d.objectStoreNames.contains(ANX))d.createObjectStore(ANX,{keyPath:'id'});
+    if(!d.objectStoreNames.contains(AUDIT))d.createObjectStore(AUDIT,{keyPath:'id'});
+    if(e.oldVersion>=1&&e.oldVersion<2){
+      const s=t.objectStore(STORE),a=t.objectStore(ANX);
+      s.openCursor().onsuccess=ev=>{const c=ev.target.result;if(!c)return;const v=c.value;
+        if(v.pdfData){try{const b=dataUrlToBlob(v.pdfData);a.put({id:v.id,name:v.pdfName||'fatura.pdf',type:'application/pdf',size:b.size,blob:b});v.temAnexo=true;v.anexoNome=v.pdfName||'fatura.pdf'}catch{}delete v.pdfData;delete v.pdfName;c.update(v)}
+        c.continue()}
+    }
+  };
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('Feche as outras abas deste painel e recarregue.'));
+})}
+const tx=(names,mode,fn)=>new Promise((res,rej)=>{
+  let t;try{t=db.transaction(names,mode)}catch(e){rej(e);return}
+  let out;try{const q=fn(...[].concat(names).map(n=>t.objectStore(n)));if(q&&'onsuccess'in q)q.onsuccess=()=>out=q.result}catch(e){try{t.abort()}catch{}rej(e);return}
+  t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('Transação cancelada'));
+});
+const allRecords=()=>tx(STORE,'readonly',s=>s.getAll());
+const getAnexo=id=>tx(ANX,'readonly',s=>s.get(id));
+const allAnexos=()=>tx(ANX,'readonly',s=>s.getAll());
+const countAnexos=()=>tx(ANX,'readonly',s=>s.count());
+const delRecord=id=>tx([STORE,ANX],'readwrite',(s,a)=>{s.delete(id);a.delete(id)});
+const clearAll=()=>tx([STORE,ANX],'readwrite',(s,a)=>{s.clear();a.clear()});
+const dbErr=e=>{console.error(e);alert('Erro ao gravar no banco local: '+(e&&e.name==='QuotaExceededError'?'espaço insuficiente no navegador.':(e&&e.message)||e))};
+const meta={get(){try{return JSON.parse(localStorage.getItem('faturas_meta')||'{}')}catch{return{}}},set(o){try{localStorage.setItem('faturas_meta',JSON.stringify(o))}catch{}}};
+
+async function logAudit(action,target,details){
+  if(!currentUser)return;
+  try{await tx(AUDIT,'readwrite',s=>s.put({id:'aud_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6),when:new Date().toISOString(),user:currentUser.name,action,target:String(target||''),details:String(details||'')}))}catch(e){console.warn('audit log failed',e)}
+}
+const allAudit=()=>tx(AUDIT,'readonly',s=>s.getAll());
+const clearAudit=()=>tx(AUDIT,'readwrite',s=>s.clear());
+
+function enrich(x,hoje){
+  const st=x.status==='VENCIDA'?'AGUARDANDO ANALISE':x.status,sent=st==='ENVIADO PARA PAGAMENTO',canc=st==='CANCELADA',pend=!sent&&!canc;
+  const statusEfetivo=pend&&x.vencimento<hoje?'VENCIDA':st;
+  const dias=sent&&x.envio?dateDiff(x.envio,x.vencimento):null;
+  const classe=canc?'CANCELADA':sent?(dias==null?'SEM DATA':dias>=5?'DENTRO DO PRAZO':dias===4?'DATA LIMITE':'FORA DO PRAZO'):'SEM ENVIO';
+  return {...x,status:st,statusEfetivo,dias,classe,ym:(x.vencimento||'').slice(0,7),pend,sent,canc,
+    diasVenc:pend?dateDiff(hoje,x.vencimento):null,processo:dateDiff(x.recebimento,x.envio),rkg:x.peso>0?(x.valor||0)/x.peso:null,chave:x.chave||chaveOf(x)};
+}
+async function refresh(){try{invoices=await allRecords()}catch(e){dbErr(e);return}const h=todayISO();view=invoices.map(x=>enrich(x,h));await renderAll()}
+
+/* ================= FILTROS / AGREGAÇÕES ================= */
+const F={tomador:new Set(),status:new Set(),transp:new Set(),ym:new Set(),dias:new Set()};
+let incCanc=false,avgExcl=2;
+let dateRange={de:'',ate:''};
+const fKey={tomador:x=>x.tomador,status:x=>x.statusEfetivo,transp:x=>x.transportadora,ym:x=>x.ym,dias:x=>x.canc?'CANCELADA':x.dias!=null?String(x.dias):'SEM ENVIO'};
+const baseSet=()=>view.filter(x=>
+  Object.keys(F).every(k=>!F[k].size||F[k].has(fKey[k](x))) &&
+  (!dateRange.de || (x.vencimento||'') >= dateRange.de) &&
+  (!dateRange.ate || (x.vencimento||'') <= dateRange.ate)
+);
+const spendSet=base=>(incCanc||F.status.has('CANCELADA'))?base:base.filter(x=>!x.canc);
+function group(arr,kf,vf){const m=new Map();arr.forEach(x=>{const k=kf(x);if(k==null||k==='')return;m.set(k,(m.get(k)||0)+vf(x))});return [...m].map(([k,v])=>({k,v}))}
+function hbar(id,items,fmt,key,cls=''){
+  const el=$(id);if(!items.length){el.innerHTML='<div class="empty">Sem dados.</div>';return}
+  const max=Math.max(...items.map(i=>i.v),1e-9);
+  el.innerHTML=items.map(i=>`<button class="hb ${key&&F[key].has(i.k)?'sel':''}" ${key?`data-f="${key}" data-k="${esc(i.k)}"`:'disabled style="cursor:default"'} title="${esc(i.n??i.k)}${i.t?' · '+esc(i.t):''}"><span class="hl">${esc(i.n??i.k)}</span><span class="ht"><i class="${i.c||cls}" style="width:${Math.max(i.v/max*100,1.5)}%"></i></span><b>${fmt(i.v)}</b></button>`).join('');
+}
+function cols(id,items,key,fmt){
+  const el=$(id);if(!items.length){el.innerHTML='<div class="empty">Sem dados.</div>';return}
+  const max=Math.max(...items.map(i=>i.v),1e-9);
+  el.innerHTML=items.map(i=>`<button class="col ${key&&F[key].has(i.k)?'sel':''}" ${key?`data-f="${key}" data-k="${esc(i.k)}"`:'disabled style="cursor:default"'}><b>${fmt(i.v)}</b><div class="bar ${i.c||''}" style="height:${Math.max(i.v/max*130,2)}px"></div><span>${esc(i.label??i.k)}</span></button>`).join('');
+}
+function monthsAvg(list,field,exclude){
+  const cutoff=addMonths(todayISO().slice(0,7),-exclude),g=group(list.filter(x=>x.ym&&x.ym<=cutoff),x=>x.ym,x=>Number(x[field])||0);
+  return {avg:g.length?g.reduce((t,i)=>t+i.v,0)/g.length:0,n:g.length};
+}
+function qualityAlerts(list){
+  const hoje=todayISO(),A=[],t=l=>l.slice(0,10).map(x=>x.titulo).join(', ')+(l.length>10?` … (+${l.length-10})`:'');
+  const add=(c,l,msg)=>{if(l.length)A.push({c,msg:`${l.length} ${msg}: ${t(l)}`})};
+  add('warn',list.filter(x=>x.rawFix),'fatura(s) com número em formato inválido, corrigido automaticamente — confirme os valores');
+  add('warn',list.filter(x=>x.statusEfetivo==='VENCIDA'),'fatura(s) vencida(s) ainda sem envio para pagamento');
+  add('warn',list.filter(x=>x.envio&&x.envio>hoje),'fatura(s) com data de envio no futuro');
+  add('warn',list.filter(x=>x.pend&&x.envio),'fatura(s) aguardando/em conferência já com data de envio');
+  add('warn',list.filter(x=>x.sent&&!x.envio),'fatura(s) "enviada" sem data de envio');
+  add('info',list.filter(x=>x.dias!=null&&x.dias<0),'fatura(s) enviadas depois do vencimento');
+  add('warn',list.filter(x=>x.rkg!=null&&x.rkg>1000),'fatura(s) com custo por kg acima de R$ 1.000 (confira peso/valor)');
+  add('info',list.filter(x=>!x.canc&&!(x.peso>0)),'fatura(s) sem quilos informados (não entram no R$/kg)');
+  return A;
+}
+let alertsOpen=false;
+
+/* ================= INSIGHTS ================= */
+function computeInsights(list){
+  const pend=list.filter(x=>x.pend||x.statusEfetivo==='VENCIDA');
+  const sent=list.filter(x=>x.sent);
+  const withFrete=list.filter(x=>x.frete>0&&x.valor>0);
+  const dpoArr=sent.filter(x=>x.envio&&x.vencimento).map(x=>dateDiff(x.envio,x.vencimento)).filter(d=>d!=null&&d>=0);
+  const dpo=dpoArr.length?dpoArr.reduce((a,b)=>a+b,0)/dpoArr.length:null;
+  const freteTotal=withFrete.reduce((s,x)=>s+(x.frete||0),0);
+  const valorBase=withFrete.reduce((s,x)=>s+(x.valor||0),0);
+  const fretePct=valorBase?freteTotal/valorBase*100:null;
+  const buckets=[
+    ['Já vencido',  x=>x.diasVenc<0,'r'],
+    ['Próx. 7 dias',x=>x.diasVenc>=0&&x.diasVenc<=7,'a'],
+    ['8–15 dias',   x=>x.diasVenc>=8&&x.diasVenc<=15,'a'],
+    ['16–30 dias',  x=>x.diasVenc>=16&&x.diasVenc<=30,''],
+    ['31–60 dias',  x=>x.diasVenc>=31&&x.diasVenc<=60,'g'],
+    ['> 60 dias',   x=>x.diasVenc>60,'g'],
+  ];
+  const fluxo=buckets.map(([label,f,cls])=>{const arr=pend.filter(f);return {label,valor:sum(arr,'valor'),qtd:arr.length,cls}});
+  const byC=new Map();
+  list.forEach(x=>{if(!x.canc&&x.transportadora)byC.set(x.transportadora,(byC.get(x.transportadora)||0)+(x.valor||0))});
+  const vals=[...byC.values()].sort((a,b)=>b-a);
+  const totalVal=vals.reduce((s,v)=>s+v,0);
+  const hhi=totalVal?vals.reduce((s,v)=>s+(v/totalVal*100)**2,0):0;
+  const comPeso=list.filter(x=>x.peso>0);
+  const pesoTotal=comPeso.reduce((s,x)=>s+(x.peso||0),0);
+  const valorComPeso=comPeso.reduce((s,x)=>s+(x.valor||0),0);
+  const rkgGlobal=pesoTotal?valorComPeso/pesoTotal:null;
+  const car=new Map();
+  list.forEach(x=>{
+    if(!x.transportadora||x.canc)return;
+    let r=car.get(x.transportadora);
+    if(!r){r={name:x.transportadora,valor:0,frete:0,peso:0,qtd:0,dentro:0,limite:0,fora:0,somaDias:0,env:0};car.set(x.transportadora,r)}
+    r.valor+=x.valor||0;r.frete+=x.frete||0;r.peso+=x.peso||0;r.qtd++;
+    if(x.classe==='DENTRO DO PRAZO')r.dentro++;else if(x.classe==='DATA LIMITE')r.limite++;else if(x.classe==='FORA DO PRAZO')r.fora++;
+    if(x.dias!=null){r.somaDias+=x.dias;r.env++}
+  });
+  const carriers=[...car.values()].map(r=>({...r,
+    rkg:r.peso>0?r.valor/r.peso:null,
+    fretePct:r.valor>0?r.frete/r.valor*100:null,
+    otd:(r.dentro+r.limite+r.fora)>0?r.dentro/(r.dentro+r.limite+r.fora)*100:null,
+    diasMed:r.env?r.somaDias/r.env:null,
+    indice:(r.peso>0&&rkgGlobal>0)?(r.valor/r.peso)/rkgGlobal*100:null
+  }));
+  const savings=carriers.filter(c=>c.rkg!=null&&c.indice>100&&c.peso>0).map(c=>({name:c.name,rkg:c.rkg,indice:c.indice,potencial:(c.rkg-rkgGlobal)*c.peso})).sort((a,b)=>b.potencial-a.potencial);
+  const savingsTotal=savings.reduce((s,x)=>s+x.potencial,0);
+  const valorVencido=sum(pend.filter(x=>x.diasVenc<0),'valor');
+  const custoFinanceiro=valorVencido*0.01;
+  return {dpo,fretePct,fluxo,hhi,rkgGlobal,carriers,savings,savingsTotal,valorVencido,custoFinanceiro};
+}
+function renderInsights(){
+  const list=spendSet(baseSet());
+  if(!list.length){$('insightKpis').innerHTML='<div class="empty">Sem dados para os filtros atuais.</div>';$('insightFluxo').innerHTML='';$('insightCarriers').innerHTML='';return}
+  const I=computeInsights(list);
+  const K=[];
+  if(I.dpo!=null)K.push(`<div class="card kpi"><div class="l">DPO (envio → vencimento)</div><div class="v">${I.dpo.toFixed(1).replace('.',',')} d</div><div class="h">prazo médio de pagamento</div></div>`);
+  if(I.fretePct!=null)K.push(`<div class="card kpi amber"><div class="l">Frete ÷ NF</div><div class="v">${I.fretePct.toFixed(2).replace('.',',')}%</div><div class="h">custo logístico sobre o valor</div></div>`);
+  K.push(`<div class="card kpi red"><div class="l">Custo financeiro do atraso</div><div class="v">${money(I.custoFinanceiro)}</div><div class="h">${money(I.valorVencido)} vencido × 1% a.m.</div></div>`);
+  K.push(`<div class="card kpi"><div class="l">Concentração (HHI)</div><div class="v">${I.hhi.toFixed(0)}</div><div class="h">${I.hhi>2500?'alta — risco de dependência':I.hhi>1500?'moderada':'baixa'}</div></div>`);
+  if(I.rkgGlobal!=null)K.push(`<div class="card kpi"><div class="l">R$/kg global</div><div class="v">${money(I.rkgGlobal)}</div><div class="h">referência para comparação</div></div>`);
+  K.push(`<div class="card kpi green"><div class="l">Savings potencial</div><div class="v">${money(I.savingsTotal)}</div><div class="h">se transportadoras acima da média fossem niveladas</div></div>`);
+  $('insightKpis').innerHTML=K.join('');
+  const maxF=Math.max(...I.fluxo.map(f=>f.valor),1);
+  $('insightFluxo').innerHTML=I.fluxo.map(b=>`<div class="hb" style="cursor:default"><span class="hl">${esc(b.label)} <span class="mini">(${b.qtd})</span></span><span class="ht"><i class="${b.cls}" style="width:${Math.max(1.5,b.valor/maxF*100)}%"></i></span><b>${money(b.valor)}</b></div>`).join('');
+  const top=I.carriers.filter(c=>c.rkg!=null).sort((a,b)=>b.indice-a.indice).slice(0,10);
+  $('insightCarriers').innerHTML=`<table style="min-width:0"><thead><tr><th>Transportadora</th><th class="num">R$/kg</th><th class="num">Índice</th><th class="num">Frete/NF</th><th class="num">% OTD</th><th class="num">Dias méd.</th><th class="num">Savings</th></tr></thead><tbody>${top.map(x=>`<tr><td><strong>${esc(x.name)}</strong></td><td class="num">${money(x.rkg)}</td><td class="num"><span class="pill ${x.indice>110?'red':x.indice>100?'amber':'green'}">${x.indice.toFixed(0)}%</span></td><td class="num">${x.fretePct==null?'—':x.fretePct.toFixed(2).replace('.',',')+'%'}</td><td class="num">${x.otd==null?'—':x.otd.toFixed(0)+'%'}</td><td class="num">${x.diasMed==null?'—':x.diasMed.toFixed(1).replace('.',',')}</td><td class="num">${x.indice>100?money((x.rkg-I.rkgGlobal)*x.peso):'—'}</td></tr>`).join('')}</tbody></table>`;
+}
+
+/* ================= DASHBOARD ================= */
+let activeCondicao='VENCIDA';
+function renderDashboard(){
+  const chips=(k,vals,lab=v=>v)=>vals.map(v=>`<button class="chip ${F[k].has(v)?'on':''}" data-f="${k}" data-k="${esc(v)}">${esc(lab(v))}</button>`).join('');
+  const hasF=Object.values(F).some(s=>s.size)||dateRange.de||dateRange.ate;
+  $('filterbar').innerHTML=`<div class="fgroup"><span>Tomador</span>${chips('tomador',[...new Set(view.map(x=>x.tomador))].sort())}</div>
+   <div class="fgroup"><span>Status</span>${chips('status',STATUS_VIEW)}</div>
+   <label class="fgroup"><span>Vencimento de</span><input type="date" id="vencDe" value="${dateRange.de}"></label>
+   <label class="fgroup"><span>até</span><input type="date" id="vencAte" value="${dateRange.ate}"></label>
+   <label class="fgroup"><input type="checkbox" id="incCanc" ${incCanc?'checked':''}> <span>Incluir canceladas nos gráficos de valor</span></label>
+   <label class="fgroup"><span>Médias: ignorar últimos</span><select id="avgExcl">${[0,1,2,3].map(n=>`<option value="${n}" ${n===avgExcl?'selected':''}>${n} mês(es)</option>`).join('')}</select></label>
+   ${hasF?`<button class="btn sm" id="clearFiltersBtn" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5">Limpar filtros ✕</button>`:''}`;
+  const base=baseSet(),spend=spendSet(base);
+  const sent=base.filter(x=>x.sent),pend=base.filter(x=>x.pend),venc=base.filter(x=>x.statusEfetivo==='VENCIDA'),canc=base.filter(x=>x.canc);
+  const cls=c=>sent.filter(x=>x.classe===c).length,pcs=n=>pc(n,sent.length);
+  const mv=monthsAvg(spend,'valor',avgExcl),mk=monthsAvg(spend,'peso',avgExcl),mn=monthsAvg(spend,'frete',avgExcl);
+  const kgT=sum(spend,'peso'),carriers=new Set(spend.map(x=>x.transportadora)).size,vkg=sum(spend.filter(x=>x.peso>0),'valor');
+  const nfT=sum(spend,'frete'),vNF=sum(spend.filter(x=>x.frete>0),'valor');
+  const K=[['Total enviado',money(sum(sent,'valor')),`${int(sent.length)} faturas`,'green'],
+   ['Total pendente',money(sum(pend,'valor')),`${int(pend.length)} em aberto (inclui vencidas)`,'amber'],
+   ['Valor vencido',money(sum(venc,'valor')),`${int(venc.length)} vencida(s)`,'red'],
+   ['Total cancelado',money(sum(canc,'valor')),`${int(canc.length)} canceladas`,'red'],
+   ['Média mensal (valor)',money(mv.avg),`${mv.n} meses considerados`],
+   ['Média kg mensal',numberBR(mk.avg),`${mk.n} meses considerados`],
+   ['Média NF mensal',money(mn.avg),`${mn.n} meses considerados`],
+   ['Dentro do prazo',int(cls('DENTRO DO PRAZO')),pcs(cls('DENTRO DO PRAZO'))+' das enviadas','green'],
+   ['Data limite',int(cls('DATA LIMITE')),pcs(cls('DATA LIMITE'))+' das enviadas','amber'],
+   ['Fora do prazo',int(cls('FORA DO PRAZO')),pcs(cls('FORA DO PRAZO'))+' das enviadas','red'],
+   ['Transportadoras',int(carriers),'com faturas no filtro'],
+   ['Peso total',numberBR(kgT)+' kg',kgT&&vkg?money(vkg/sum(spend.filter(x=>x.peso>0),'peso'))+' por kg':'—'],
+   ['Total frete',money(nfT),vNF&&nfT?`${pc(nfT,vNF,2)} da NF`:'—']];
+  $('kpis').innerHTML=K.map(([l,v,h,t])=>`<div class="card kpi ${t||''}"><div class="l">${l}</div><div class="v">${v}</div><div class="h">${h}</div></div>`).join('');
+  renderInsights();
+  renderCondicao(base);
+  hbar('cTomador',group(spend,x=>x.tomador,x=>x.valor).sort((a,b)=>b.v-a.v),money,'tomador');
+  hbar('cStatus',STATUS_VIEW.map(s=>{const a=base.filter(x=>x.statusEfetivo===s);return {k:s,v:sum(a,'valor'),t:a.length+' faturas',c:s==='ENVIADO PARA PAGAMENTO'?'g':(s==='CANCELADA'||s==='VENCIDA')?'r':'a'}}),money,'status');
+  hbar('cTransp',group(spend,x=>x.transportadora,x=>x.valor).sort((a,b)=>b.v-a.v).slice(0,10),money,'transp');
+  const kg=[...new Set(spend.filter(x=>x.peso>0).map(x=>x.transportadora))].map(k=>{const a=spend.filter(x=>x.transportadora===k&&x.peso>0),p=sum(a,'peso');return {k,v:sum(a,'valor')/p,t:`${a.length} faturas · ${numberBR(p)} kg`}}).sort((a,b)=>a.v-b.v).slice(0,10);
+  hbar('cKg',kg,money,'transp','ok');
+  hbar('cFrete',group(spend,x=>x.transportadora,x=>x.frete||0).filter(i=>i.v>0).sort((a,b)=>b.v-a.v).slice(0,10),money,'transp');
+  const B=[['Vencidas',x=>x.diasVenc<0],['Vence em até 7 dias',x=>x.diasVenc>=0&&x.diasVenc<=7],['Vence em 8 a 15 dias',x=>x.diasVenc>=8&&x.diasVenc<=15],['Vence em 16 a 30 dias',x=>x.diasVenc>=16&&x.diasVenc<=30],['Vence em mais de 30 dias',x=>x.diasVenc>30]];
+  hbar('cAging',B.map(([n,f],i)=>{const a=pend.filter(f);return {k:n,v:sum(a,'valor'),t:a.length+' faturas',c:i===0?'r':i===1?'a':''}}).map(i=>({...i,n:`${i.k} (${i.t.split(' ')[0]})`})),money,null);
+  const mes=group(spend,x=>x.ym,x=>x.valor).sort((a,b)=>a.k.localeCompare(b.k)).map(i=>({...i,label:ymLabel(i.k)}));cols('cMes',mes,'ym',compact);
+  const mk2=[...new Set(spend.filter(x=>x.peso>0&&x.ym).map(x=>x.ym))].sort().map(k=>{const a=spend.filter(x=>x.ym===k&&x.peso>0);return {k,v:sum(a,'valor')/sum(a,'peso'),label:ymLabel(k),c:'ok'}});cols('cMesKg',mk2,'ym',n=>numberBR(n));
+  const pz=group(base.filter(x=>x.dias!=null||x.canc),x=>x.canc?'CANCELADA':String(x.dias),()=>1)
+    .sort((a,b)=>{if(a.k==='CANCELADA')return 1;if(b.k==='CANCELADA')return -1;return Number(a.k)-Number(b.k)})
+    .map(i=>{const d=+i.k;return {...i,c:i.k==='CANCELADA'?'':d>=5?'':d===4?'a':'r'}});cols('cPrazo',pz,'dias',n=>n);
+  const al=qualityAlerts(view);$('alertCount').textContent=al.length?`(${al.length})`:'';
+  $('cAlerts').innerHTML=al.length?al.slice(0,alertsOpen?99:6).map(a=>`<div class="alert ${a.c==='info'?'info':''}">${esc(a.msg)}</div>`).join('')+(al.length>6?`<button class="btn sm" id="alertToggle">${alertsOpen?'Mostrar menos':'Ver todos ('+al.length+')'}</button>`:''):'<div class="alert ok">Nenhum alerta.</div>';
+  $('pageSub').textContent=pageSubs[curPage]();
+}
+function renderCondicao(base){
+  const C=[['VENCIDA','Vencidas'],['FORA DO PRAZO','Fora do prazo'],['DATA LIMITE','Data limite'],['DENTRO DO PRAZO','Dentro do prazo'],['AGUARDANDO ANALISE','Aguardando análise'],['EM CONFERENCIA','Em conferência'],['ENVIADO PARA PAGAMENTO','Enviado para pagamento'],['CANCELADA','Cancelada']];
+  $('condChips').innerHTML=C.map(([id,l])=>`<button class="chip ${activeCondicao===id?'on':''}" data-cond="${id}">${l}</button>`).join('');
+  const list=['FORA DO PRAZO','DATA LIMITE','DENTRO DO PRAZO'].includes(activeCondicao)?base.filter(x=>x.classe===activeCondicao):base.filter(x=>x.statusEfetivo===activeCondicao);
+  $('condCount').textContent=`${list.length} fatura(s) · ${money(sum(list,'valor'))}`;
+  $('cCondicaoList').innerHTML=list.length?`<div class="tag-container">${list.map(x=>`<button class="tag-fat" data-open="${esc(x.titulo)}" title="${esc(x.tomador)} · ${esc(x.transportadora)} · ${money(x.valor)} · vence ${dateBR(x.vencimento)}">${esc(x.titulo)}</button>`).join('')}</div>`:'<div class="empty">Nenhuma fatura nesta condição com os filtros atuais.</div>';
+}
+
+/* ================= CURVA ABC ================= */
+const ABC={dim:'transp',met:'valor',a:80,b:95,top:20};
+function abcCompute(list){
+  const dimF={transp:x=>x.transportadora,tomador:x=>x.tomador,titulo:x=>x.titulo+' · '+x.transportadora}[ABC.dim];
+  const metF={valor:x=>x.valor||0,frete:x=>x.frete||0,peso:x=>x.peso||0,qtd:()=>1}[ABC.met];
+  const g=new Map();
+  list.forEach(x=>{const k=dimF(x);if(!k)return;let r=g.get(k);if(!r){r={k,m:0,valor:0,qtd:0,peso:0,vKg:0,pKg:0,vFr:0,fFr:0,dentro:0,limite:0,fora:0,dias:0,env:0};g.set(k,r)}
+    r.m+=metF(x);r.valor+=x.valor||0;r.qtd++;r.peso+=x.peso||0;
+    if(x.peso>0){r.vKg+=x.valor||0;r.pKg+=x.peso}
+    if(x.frete>0){r.vFr+=x.valor||0;r.fFr+=x.frete}
+    if(x.classe==='DENTRO DO PRAZO')r.dentro++;else if(x.classe==='DATA LIMITE')r.limite++;else if(x.classe==='FORA DO PRAZO')r.fora++;
+    if(x.dias!=null){r.dias+=x.dias;r.env++}});
+  const items=[...g.values()].filter(r=>r.m>0).sort((a,b)=>b.m-a.m||String(a.k).localeCompare(b.k,'pt-BR'));
+  const total=items.reduce((s,r)=>s+r.m,0);let cum=0;
+  items.forEach((r,i)=>{r.pos=i+1;r.pct=total?r.m/total*100:0;const prev=cum;cum+=r.pct;r.cum=Math.min(cum,100);r.cls=prev<ABC.a-1e-9?'A':prev<ABC.b-1e-9?'B':'C';r.rkg=r.pKg>0?r.vKg/r.pKg:null;
+    r.nf=r.vFr>0?r.fFr/r.vFr*100:null;
+    const ne=r.dentro+r.limite+r.fora;r.foraPct=ne?r.fora/ne*100:null;r.diasMed=r.env?r.dias/r.env:null});
+  return {items,total};
+}
+const abcFmt=v=>ABC.met==='valor'||ABC.met==='frete'?money(v):ABC.met==='peso'?numberBR(v)+' kg':int(v);
+const abcMetName={valor:'valor das faturas',frete:'valor transportado',peso:'quilos',qtd:'nº de faturas'};
+const abcDimName={transp:'transportadoras',tomador:'tomadores',titulo:'faturas'};
+function paretoSVG(items,top){
+  const n=Math.min(items.length,top);if(!n)return '<div class="empty">Sem dados para os filtros atuais.</div>';
+  const W=980,H=360,mL=64,mR=44,mT=14,mB=110,pw=W-mL-mR,ph=H-mT-mB,bw=pw/n,mx=Math.max(...items.slice(0,n).map(i=>i.m));
+  const yL=v=>mT+ph*(1-v/mx),yR=p=>mT+ph*(1-p/100);let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de Pareto">`;
+  for(let t=0;t<=4;t++){const y=mT+ph*t/4;s+=`<line x1="${mL}" x2="${W-mR}" y1="${y}" y2="${y}" stroke="#e3e9f2"/><text x="${mL-6}" y="${y+3}" text-anchor="end">${abcMetCompact(mx*(1-t/4))}</text><text x="${W-mR+6}" y="${y+3}">${100-t*25}%</text>`}
+  [ABC.a,ABC.b].forEach(p=>{s+=`<line x1="${mL}" x2="${W-mR}" y1="${yR(p)}" y2="${yR(p)}" stroke="#b9c4d6" stroke-dasharray="5 4"/><text x="${W-mR-4}" y="${yR(p)-3}" text-anchor="end" style="fill:#6b7a90">${p}%</text>`});
+  let pts='';
+  items.slice(0,n).forEach((r,i)=>{const x=mL+i*bw,h=ph*r.m/mx,cx=x+bw/2,cc=r.cls.toLowerCase();
+    s+=`<rect class="p${cc}" x="${x+bw*.15}" y="${mT+ph-h}" width="${bw*.7}" height="${Math.max(h,1)}" rx="2"><title>${esc(r.k)} — ${esc(abcFmt(r.m))} (${r.pct.toFixed(1).replace('.',',')}%) · acum. ${r.cum.toFixed(1).replace('.',',')}% · classe ${r.cls}</title></rect>`;
+    pts+=`${i?'L':'M'}${cx.toFixed(1)},${yR(r.cum).toFixed(1)} `;
+    s+=`<text transform="translate(${cx},${H-mB+10}) rotate(-45)" text-anchor="end">${esc(r.k.length>18?r.k.slice(0,17)+'…':r.k)}</text>`});
+  s+=`<path d="${pts}" fill="none" stroke="#17243a" stroke-width="2"/>`;
+  items.slice(0,n).forEach((r,i)=>{s+=`<circle cx="${(mL+i*bw+bw/2).toFixed(1)}" cy="${yR(r.cum).toFixed(1)}" r="3" fill="#17243a"/>`});
+  return s+'</svg>';
+}
+const abcMetCompact=v=>ABC.met==='valor'||ABC.met==='frete'?'R$ '+compact(v):compact(v);
+function renderAbc(){
+  const base=baseSet(),list=spendSet(base),{items,total}=abcCompute(list);
+  const fl=Object.entries(F).filter(([,s])=>s.size).map(([k,s])=>`${{tomador:'Tomador',status:'Status',transp:'Transportadora',ym:'Mês',dias:'Prazo'}[k]}: ${[...s].map(v=>k==='ym'?ymLabel(v):v).join(', ')}`);
+  if(dateRange.de||dateRange.ate)fl.push(`Vencimento: ${dateRange.de?dateBR(dateRange.de):'…'} → ${dateRange.ate?dateBR(dateRange.ate):'…'}`);
+  $('abcScope').innerHTML=`Base: ${int(list.length)} faturas${incCanc||F.status.has('CANCELADA')?' (com canceladas)':' (sem canceladas)'}${fl.length?' · Filtros ativos — '+esc(fl.join(' · '))+' <button class="btn sm" id="abcClear">limpar</button>':' · sem filtros ativos'}`;
+  $('abcMsg').innerHTML=ABC.b<=ABC.a?'<div class="alert err">O corte B deve ser maior que o corte A.</div>':'';
+  const cl=['A','B','C'].map(c=>{const a=items.filter(r=>r.cls===c);return {c,n:a.length,m:a.reduce((s,r)=>s+r.m,0)}});
+  $('abcCards').innerHTML=cl.map(o=>`<div class="card abc-card ${o.c}"><div class="l">CLASSE ${o.c} ${o.c==='A'?'· até '+ABC.a+'%':o.c==='B'?'· até '+ABC.b+'%':'· restante'}</div><div class="v">${int(o.n)} ${abcDimName[ABC.dim]}</div><div class="h mini">${pc(o.n,items.length,1)} dos itens · ${pc(o.m,total,1)} do total · ${esc(abcFmt(o.m))}</div></div>`).join('')+`<div class="card abc-card"><div class="l">TOTAL</div><div class="v">${esc(abcFmt(total))}</div><div class="mini">${int(items.length)} ${abcDimName[ABC.dim]} com ${abcMetName[ABC.met]} > 0</div></div>`;
+  $('abcParetoNote').textContent=items.length>ABC.top?`exibindo os ${ABC.top} maiores de ${int(items.length)}; o acumulado considera todos`:`${items.length} itens`;
+  $('abcChart').innerHTML=paretoSVG(items,ABC.top);
+  const A=items.filter(r=>r.cls==='A'),ins=[];
+  if(items.length){ins.push(`<b>${A.length} de ${items.length}</b> ${abcDimName[ABC.dim]} (${pc(A.length,items.length,1)}) concentram ${pc(A.reduce((s,r)=>s+r.m,0),total,1)} do ${abcMetName[ABC.met]} — são a classe A, onde negociação e acompanhamento rendem mais.`);
+    if(items[0])ins.push(`Maior item: <b>${esc(items[0].k)}</b> com ${items[0].pct.toFixed(1).replace('.',',')}% do total.`);
+    const lateA=A.filter(r=>r.env>=5&&r.foraPct!=null).sort((a,b)=>b.foraPct-a.foraPct)[0];
+    if(lateA&&lateA.foraPct>0)ins.push(`Classe A com mais envios fora do prazo: <b>${esc(lateA.k)}</b> (${lateA.foraPct.toFixed(0)}% das enviadas, ${lateA.fora} faturas).`);
+    const kgA=A.filter(r=>r.rkg!=null&&r.pKg>=100).sort((a,b)=>b.rkg-a.rkg)[0];
+    if(kgA)ins.push(`Maior R$/kg na classe A: <b>${esc(kgA.k)}</b> (${money(kgA.rkg)}/kg) — candidato a renegociação.`);
+    const fr=A.filter(r=>r.nf!=null&&r.fFr>0).sort((a,b)=>b.nf-a.nf)[0];
+    if(fr)ins.push(`Maior peso do frete sobre a NF na classe A: <b>${esc(fr.k)}</b> (${fr.nf.toFixed(2).replace('.',',')}% do valor transportado).`);
+    const C=items.filter(r=>r.cls==='C');if(C.length)ins.push(`<b>${C.length}</b> itens classe C somam só ${pc(C.reduce((s,r)=>s+r.m,0),total,1)} do total — candidatos a processos simplificados ou consolidação.`)}
+  $('abcInsights').innerHTML=ins.length?ins.map(t=>`<li>${t}</li>`).join(''):'<li class="muted">Sem dados para os filtros atuais.</li>';
+  const mt=['A','B','C'].map(c=>{const a=items.filter(r=>r.cls===c),d=a.reduce((s,r)=>s+r.dentro,0),l=a.reduce((s,r)=>s+r.limite,0),f=a.reduce((s,r)=>s+r.fora,0);return {c,d,l,f,t:d+l+f}});
+  $('abcMatrix').innerHTML=`<table style="min-width:0"><thead><tr><th>Classe</th><th class="num">Dentro</th><th class="num">Data limite</th><th class="num">Fora</th><th class="num">% fora</th></tr></thead><tbody>${mt.map(o=>`<tr><td><span class="pill ${o.c}">${o.c}</span></td><td class="num">${int(o.d)}</td><td class="num">${int(o.l)}</td><td class="num">${int(o.f)}</td><td class="num">${pc(o.f,o.t,1)}</td></tr>`).join('')}</tbody></table>`;
+  $('abcCount').textContent=`${int(items.length)} itens`;
+  $('abcRows').innerHTML=items.length?items.slice(0,500).map(r=>`<tr class="clk" data-abc="${esc(ABC.dim==='titulo'?r.k.split(' · ')[0]:r.k)}"><td class="num">${r.pos}</td><td><strong>${esc(r.k)}</strong></td><td class="num">${esc(abcFmt(r.m))}</td><td class="num">${r.pct.toFixed(2).replace('.',',')}%</td><td class="num">${r.cum.toFixed(2).replace('.',',')}%</td><td><span class="pill ${r.cls}">${r.cls}</span></td><td class="num">${int(r.qtd)}</td><td class="num">${numberBR(r.peso)}</td><td class="num">${r.rkg==null?'—':money(r.rkg)}</td><td class="num">${r.nf==null?'—':r.nf.toFixed(2).replace('.',',')+'%'}</td><td class="num">${r.foraPct==null?'—':r.foraPct.toFixed(0)+'%'}</td><td class="num">${r.diasMed==null?'—':r.diasMed.toFixed(1).replace('.',',')}</td></tr>`).join('')+(items.length>500?`<tr><td colspan="12" class="empty">Mostrando 500 de ${int(items.length)}. Exporte o CSV para ver todos.</td></tr>`:''):'<tr><td colspan="12" class="empty">Sem dados.</td></tr>';
+}
+function exportAbcCsv(){
+  const {items,total}=abcCompute(spendSet(baseSet()));const h=['Posição','Item','Valor do critério','% do total','% acumulado','Classe','Faturas','Kg','R$/kg','Frete % NF','% fora do prazo','Dias médios'];
+  const rows=items.map(r=>[r.pos,r.k,csvNum(+r.m.toFixed(2)),csvNum(+r.pct.toFixed(2)),csvNum(+r.cum.toFixed(2)),r.cls,r.qtd,csvNum(+r.peso.toFixed(2)),csvNum(r.rkg==null?null:+r.rkg.toFixed(2)),csvNum(r.nf==null?null:+r.nf.toFixed(2)),csvNum(r.foraPct==null?null:+r.foraPct.toFixed(1)),csvNum(r.diasMed==null?null:+r.diasMed.toFixed(1))].map(csvCell).join(';'));
+  download('\ufeff'+[h.map(csvCell).join(';'),...rows].join('\r\n'),`curva_abc_${ABC.dim}_${ABC.met}_${todayISO()}.csv`,'text/csv;charset=utf-8');
+}
+
+/* ================= TABELA DE FATURAS ================= */
+const T={sort:'vencimento',dir:-1,page:0,size:50};
+const COLS=[['titulo','Título'],['tomador','Tomador'],['transportadora','Transportadora'],['vencimento','Vencimento'],['valor','Valor','num'],['peso','Kg','num'],['frete','Valor transp.','num'],['statusEfetivo','Status'],['classe','Condição'],['dias','Prazo','num'],['temAnexo','PDF']];
+const stCls=s=>s==='ENVIADO PARA PAGAMENTO'?'green':(s==='CANCELADA'||s==='VENCIDA')?'red':'amber';
+const clCls=c=>c==='DENTRO DO PRAZO'?'green':c==='DATA LIMITE'?'amber':c==='FORA DO PRAZO'?'red':'';
+const statusLabel=s=>s.replace('ANALISE','ANÁLISE').replace('CONFERENCIA','CONFERÊNCIA');
+const selected=new Set();
+function tableList(){
+  const q=$('search').value.toLowerCase().trim(),st=$('filterStatus').value,to=$('filterTomador').value,tr=$('filterTransportadora').value;
+  return view.filter(x=>(!q||[x.titulo,x.tomador,x.transportadora].join(' ').toLowerCase().includes(q))&&(!st||x.statusEfetivo===st)&&(!to||x.tomador===to)&&(!tr||x.transportadora===tr))
+    .sort((a,b)=>{const k=T.sort,va=a[k]??(typeof a[k]==='number'?0:''),vb=b[k]??'',na=typeof va==='number'||typeof va==='boolean',nb=typeof vb==='number'||typeof vb==='boolean';
+      if(a[k]==null&&b[k]!=null)return 1;if(b[k]==null&&a[k]!=null)return -1;
+      return (na&&nb?Number(va)-Number(vb):String(va).localeCompare(String(vb),'pt-BR',{numeric:true}))*T.dir});
+}
+function renderTable(){
+  $('thead').innerHTML=`<th style="width:30px"><input type="checkbox" id="selAll" class="rowsel"></th>`+COLS.map(([k,l,c])=>`<th class="${c||''}" data-sort="${k}">${l}${T.sort===k?(T.dir>0?' ▲':' ▼'):''}</th>`).join('')+'<th>Ações</th>';
+  const list=tableList(),pages=Math.max(1,Math.ceil(list.length/T.size));T.page=Math.max(0,Math.min(T.page,pages-1));
+  const rows=list.slice(T.page*T.size,(T.page+1)*T.size),adm=isAdmin();
+  $('invoiceRows').innerHTML=rows.length?rows.map(x=>`<tr><td><input type="checkbox" class="rowsel rowsel-cb" data-sel="${esc(x.id)}" ${selected.has(x.id)?'checked':''}></td><td><strong>${esc(x.titulo)}</strong>${x.rawFix?' <span class="pill amber" title="Valor corrigido automaticamente na importação">conferir</span>':''}</td><td>${esc(x.tomador)}</td><td>${esc(x.transportadora)}</td><td>${dateBR(x.vencimento)}</td><td class="num">${money(x.valor)}</td><td class="num">${x.peso==null?'—':numberBR(x.peso)}</td><td class="num">${x.frete==null?'—':money(x.frete)}</td><td><span class="pill ${stCls(x.statusEfetivo)}">${statusLabel(x.statusEfetivo)}</span></td><td>${x.classe==='SEM ENVIO'||x.classe==='CANCELADA'?'—':`<span class="pill ${clCls(x.classe)}">${esc(x.classe)}</span>`}</td><td class="num">${x.dias??'—'}</td><td>${x.temAnexo?`<button class="btn sm" data-viewpdf="${esc(x.id)}">📄 PDF</button>`:'—'}</td><td><button class="btn sm" data-edit="${esc(x.id)}">Editar</button>${adm?` <button class="btn sm danger" data-del="${esc(x.id)}">Excluir</button>`:''}</td></tr>`).join(''):'<tr><td colspan="13" class="empty">Nenhuma fatura encontrada.</td></tr>';
+  $('tableCount').textContent=`${int(list.length)} registros`;$('pageInfo').textContent=`Página ${T.page+1} de ${pages}`;
+  $('prevP').disabled=T.page<=0;$('nextP').disabled=T.page>=pages-1;
+  renderBatchBar();
+}
+function renderBatchBar(){
+  const bar=$('batchBar');if(!bar)return;
+  if(selected.size){bar.classList.remove('hidden');$('batchCount').textContent=selected.size}
+  else bar.classList.add('hidden');
+  $('batchDelete').style.display=isAdmin()?'':'none';
+}
+function setOptions(id,first,items){const el=$(id),v=el.value;el.innerHTML=`<option value="">${first}</option>`+items.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');el.value=items.includes(v)?v:''}
+function fillSelects(){
+  const tom=[...new Set(invoices.map(x=>x.tomador).filter(Boolean))].sort(),car=[...new Set(invoices.map(x=>x.transportadora).filter(Boolean))].sort();
+  setOptions('filterStatus','Todos os status',STATUS_VIEW);setOptions('filterTomador','Todos os tomadores',tom);setOptions('filterTransportadora','Todas as transportadoras',car);
+  $('dlTomador').innerHTML=tom.map(x=>`<option value="${esc(x)}">`).join('');$('dlTransp').innerHTML=car.map(x=>`<option value="${esc(x)}">`).join('');
+  if(!$('status').options.length){$('status').innerHTML=STATUS_REAL.map(s=>`<option value="${s}">${statusLabel(s)}</option>`).join('');$('status').value='AGUARDANDO ANALISE'}
+}
+function exportCSV(){
+  const list=tableList(),h=['Título','Tomador','Transportadora','Vencimento','Valor','Kg','Valor transportado','Status','Condição','Envio para pagamento','Dias (envio→venc.)','Recebimento','Observação'];
+  const body=list.map(x=>[x.titulo,x.tomador,x.transportadora,dateBR(x.vencimento),csvNum(x.valor),csvNum(x.peso),csvNum(x.frete),x.statusEfetivo,x.classe,x.envio?dateBR(x.envio):'',x.dias??'',x.recebimento?dateBR(x.recebimento):'',x.observacao].map(csvCell).join(';'));
+  download('\ufeff'+[h.map(csvCell).join(';'),...body].join('\r\n'),`faturas_${todayISO()}.csv`,'text/csv;charset=utf-8');
+}
+function exportExcel(){
+  if(typeof XLSX==='undefined'){toast('SheetJS não carregado — exportando CSV.','err');return exportCSV()}
+  const list=tableList();
+  const data=[['Título','Tomador','Transportadora','Vencimento','Valor (R$)','Kg','Valor transportado (R$)','Status','Condição','Envio pagto','Dias envio→venc','Recebimento','Observação']];
+  list.forEach(x=>data.push([x.titulo,x.tomador,x.transportadora,x.vencimento?dateBR(x.vencimento):'',Number(x.valor)||0,Number(x.peso)||0,Number(x.frete)||0,statusLabel(x.statusEfetivo),x.classe,x.envio?dateBR(x.envio):'',x.dias??'',x.recebimento?dateBR(x.recebimento):'',x.observacao||'']));
+  const ws=XLSX.utils.aoa_to_sheet(data);
+  ws['!cols']=[{wch:16},{wch:24},{wch:22},{wch:12},{wch:14},{wch:10},{wch:18},{wch:22},{wch:16},{wch:12},{wch:14},{wch:12},{wch:30}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Faturas');
+  XLSX.writeFile(wb,`faturas_${todayISO()}.xlsx`);
+}
+
+/* ================= CADASTRO / PDF ================= */
+let pendingPdf=null;
+function updateCalc(){
+  const p=parseBR($('peso').value),c=parseBR($('valor').value),r=$('recebimento').value,e=$('envio').value,v=$('vencimento').value;
+  $('calcKg').textContent=p>0&&c!=null?money(c/p):'—';$('calcProcesso').textContent=r&&e?`${dateDiff(r,e)} dia(s)`:'—';$('calcPrazo').textContent=e&&v?`${dateDiff(e,v)} dia(s)`:'—';
+  const al=[],hoje=todayISO();
+  if(e&&$('status').value==='AGUARDANDO ANALISE')al.push('Data de envio preenchida com status AGUARDANDO ANÁLISE. Confira a combinação.');
+  if(e&&e>hoje)al.push('A data de envio está no futuro.');
+  if(e&&v&&dateDiff(e,v)<4)al.push('Envio com menos de 5 dias de antecedência do vencimento (data limite ou fora do prazo).');
+  if(p>0&&c>0&&c/p>1000)al.push('O custo por quilo está acima de R$ 1.000,00. Confira o valor da fatura e o peso.');
+  $('formAlerts').innerHTML=al.map(a=>`<div class="alert">${esc(a)}</div>`).join('');
+}
+function resetForm(){$('invoiceForm').reset();$('status').value='AGUARDANDO ANALISE';$('recordId').value='';pendingPdf=null;$('pdfStatus').textContent='';$('rmPdfWrap').classList.add('hidden');$('formTitle').textContent='Cadastrar nova fatura';$('formMode').textContent='NOVO REGISTRO';updateCalc()}
+function editRecord(id){
+  const x=invoices.find(r=>r.id===id);if(!x)return;showPage('cadastro');resetForm();
+  $('recordId').value=x.id;$('formTitle').textContent='Editar fatura';$('formMode').textContent='EDIÇÃO';
+  ['tomador','transportadora','titulo','vencimento','recebimento','envio','observacao'].forEach(k=>$(k).value=x[k]??'');
+  $('status').value=x.status==='VENCIDA'?'AGUARDANDO ANALISE':x.status;
+  $('valor').value=x.valor==null?'':numberBR(x.valor);$('peso').value=x.peso==null?'':numberBR(x.peso);$('frete').value=x.frete==null?'':numberBR(x.frete);
+  if(x.temAnexo){$('pdfStatus').textContent=`Anexo atual: ${x.anexoNome||'fatura.pdf'}`;$('rmPdfWrap').classList.remove('hidden')}
+  updateCalc();
+}
+$('anexoPdf').addEventListener('change',async e=>{
+  const f=e.target.files[0];pendingPdf=null;if(!f){$('pdfStatus').textContent='';return}
+  const head=await f.slice(0,5).text();
+  if(head!=='%PDF-'){alert('O arquivo não é um PDF válido.');e.target.value='';$('pdfStatus').textContent='';return}
+  if(f.size>5*1024*1024){alert('PDF acima de 5 MB. Reduza o arquivo antes de anexar.');e.target.value='';$('pdfStatus').textContent='';return}
+  pendingPdf=f;$('pdfStatus').textContent=`Arquivo selecionado: ${f.name} (${(f.size/1048576).toFixed(2).replace('.',',')} MB)`;
+});
+async function openPdf(id){
+  try{const a=await getAnexo(id);if(!a||!a.blob){toast('Anexo não encontrado.','err');return}
+    const url=URL.createObjectURL(new Blob([a.blob],{type:'application/pdf'})),w=window.open(url,'_blank');
+    if(!w){const l=document.createElement('a');l.href=url;l.download=a.name||`fatura_${id}.pdf`;document.body.appendChild(l);l.click();l.remove()}
+    setTimeout(()=>URL.revokeObjectURL(url),120000)}catch(e){dbErr(e)}
+}
+$('invoiceForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const d={tomador:$('tomador').value.trim().toUpperCase(),transportadora:normName($('transportadora').value),titulo:normTitulo($('titulo').value),valor:parseBR($('valor').value),vencimento:$('vencimento').value,peso:parseBR($('peso').value),frete:parseBR($('frete').value),status:$('status').value,recebimento:$('recebimento').value,envio:$('envio').value,observacao:$('observacao').value.trim()};
+  if(!d.tomador||!d.transportadora||!d.titulo||d.valor==null||!d.vencimento){alert('Preencha tomador, transportadora, título, valor e vencimento.');return}
+  if(d.valor<=0){alert('O valor da fatura deve ser maior que zero.');return}
+  if(($('peso').value.trim()&&d.peso==null)||($('frete').value.trim()&&d.frete==null)){alert('Quilos ou valor transportado em formato inválido.');return}
+  if((d.peso!=null&&d.peso<0)||(d.frete!=null&&d.frete<0)){alert('Quilos e valor transportado não podem ser negativos.');return}
+  if(d.status==='ENVIADO PARA PAGAMENTO'&&!d.envio&&!confirm('Status "enviado para pagamento" sem data de envio. Salvar assim mesmo?'))return;
+  const id=$('recordId').value||uid(),old=invoices.find(x=>x.id===id),chave=chaveOf(d);
+  if(invoices.some(x=>x.id!==id&&chaveOf(x)===chave)&&!confirm('Já existe uma fatura com o mesmo tomador, transportadora e título. Cadastrar mesmo assim?'))return;
+  if(invoices.some(x=>x.id!==id&&strongKeyOf(x)===strongKeyOf(d))&&!confirm('⚠️ Possível duplicidade: mesma transportadora, título, valor e vencimento em outro registro. Continuar?'))return;
+  const now=new Date().toISOString(),rm=$('rmPdf').checked&&!pendingPdf;
+  const rec={...(old||{}),...d,id,chave,corrigido:false,rawFix:null,manual:!!old&&old.origem==='txt'?true:(old?.manual||false),origem:old?.origem||'manual',createdAt:old?.createdAt||now,updatedAt:now};
+  delete rec.pdfData;delete rec.pdfName;
+  if(pendingPdf){rec.temAnexo=true;rec.anexoNome=pendingPdf.name}else if(rm){rec.temAnexo=false;rec.anexoNome=''}
+  try{await tx([STORE,ANX],'readwrite',(s,a)=>{s.put(rec);if(pendingPdf)a.put({id,name:pendingPdf.name,type:'application/pdf',size:pendingPdf.size,blob:pendingPdf});else if(rm)a.delete(id)})}catch(err){dbErr(err);return}
+  await logAudit(old?'update':'create','fatura '+(rec.titulo||id),old?`Valor ${money(old.valor)} → ${money(rec.valor)}`:`Nova: ${money(rec.valor)} (${rec.tomador})`);
+  await refresh();resetForm();showPage('consulta');toast('Fatura salva.');
+});
+
+/* ================= IMPORTAÇÃO TXT ================= */
+let pending=null;
+async function handleTxt(file){
+  const box=$('importPreview');
+  try{
+    const res=parseTXT(decodeBuffer(await file.arrayBuffer())),byC=new Map(invoices.map(r=>[r.chave||chaveOf(r),r]));
+    let nNew=0,nUpd=0,nSame=0,nManual=0;const fileKeys=new Set(res.records.map(r=>r.chave));
+    res.records.forEach(r=>{const o=byC.get(r.chave);if(!o)nNew++;else if(o.manual)nManual++;else{const ch=['valor','vencimento','peso','frete','status','envio','recebimento','observacao'].some(k=>(o[k]??'')!==(r[k]??''));ch?nUpd++:nSame++}});
+    const nGone=invoices.filter(r=>!fileKeys.has(r.chave||chaveOf(r))).length;
+    pending={...res,file:file.name};
+    box.innerHTML=`<div class="stats"><div><b>${int(res.total)}</b><span>linhas lidas</span></div><div><b>${int(res.records.length)}</b><span>válidas</span></div><div><b>${int(nNew)}</b><span>novas</span></div><div><b>${int(nUpd)}</b><span>atualizadas</span></div><div><b>${int(nSame)}</b><span>sem alteração</span></div><div><b>${int(nManual)}</b><span>editadas manualmente</span></div><div><b>${int(res.errors.length)}</b><span>com erro</span></div><div><b>${int(res.fixes.length)}</b><span>valores corrigidos</span></div></div>
+    ${res.errors.length?`<div class="alert err"><b>${res.errors.length} linha(s) não importada(s):</b><ul class="errs">${res.errors.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:'<div class="alert ok">Nenhum erro encontrado no arquivo.</div>'}
+    ${res.fixes.length?`<div class="alert"><b>Números em formato inválido, corrigidos automaticamente — confira:</b><ul class="errs">${res.fixes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
+    <div class="row"><label><input type="radio" name="impMode" value="merge" checked> Mesclar (atualiza existentes, adiciona novas)</label>${isAdmin()?`<label><input type="radio" name="impMode" value="replace"> Substituir (também remove ${int(nGone)} registro(s) que não estão no arquivo)</label>`:''}</div>
+    <div class="row"><label><input type="checkbox" id="keepManual" checked> Preservar registros editados manualmente (${int(nManual)})</label></div>
+    <div class="row"><button class="btn primary" id="applyImport" ${res.records.length?'':'disabled'}>Importar</button><button class="btn" id="cancelImport">Cancelar</button></div>`;
+  }catch(e){pending=null;box.innerHTML=`<div class="alert err">Erro: ${esc(e.message)}</div>`}
+}
+async function applyImport(){
+  if(!pending)return;const mode=(document.querySelector('input[name=impMode]:checked')||{}).value||'merge',keep=$('keepManual').checked;
+  if(mode==='replace'&&!isAdmin())return;
+  const byC=new Map(invoices.map(r=>[r.chave||chaveOf(r),r])),now=new Date().toISOString(),fileKeys=new Set(pending.records.map(r=>r.chave)),recs=[];
+  pending.records.forEach(r=>{const o=byC.get(r.chave);if(o&&o.manual&&keep)return;
+    recs.push(o?{...o,...r,id:o.id,observacao:r.observacao||o.observacao||'',createdAt:o.createdAt||now,updatedAt:now,manual:false}:{...r,id:'imp_'+r.chave,createdAt:now,updatedAt:now})});
+  const gone=mode==='replace'?invoices.filter(r=>!fileKeys.has(r.chave||chaveOf(r))).map(r=>r.id):[];
+  if(mode==='replace'&&!confirm(`Isso remove ${gone.length} registro(s) que não estão no arquivo (e seus PDFs). Continuar?`))return;
+  try{await tx([STORE,ANX],'readwrite',(s,a)=>{gone.forEach(id=>{s.delete(id);a.delete(id)});recs.forEach(r=>s.put(r))})}catch(e){dbErr(e);return}
+  meta.set({when:new Date().toLocaleString('pt-BR'),file:pending.file});
+  await logAudit('bulk','importação TXT',`${recs.length} gravados · ${gone.length} removidos · ${pending.file}`);
+  const n=recs.length;pending=null;await refresh();$('importPreview').innerHTML=`<div class="alert ok">Importação concluída: ${int(n)} registro(s) gravados.</div>`;
+}
+const drop=$('drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)handleTxt(f)});
+
+/* ================= BACKUP JSON ================= */
+const blobToB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+function b64ToBlob(b64,type){const bin=atob(b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type})}
+async function exportBackup(){
+  try{const withPdf=$('bkPdf').checked,data={app:'Controle de Faturas',version:4,exportedAt:new Date().toISOString(),records:invoices};
+    if(withPdf){data.anexos=[];for(const a of await allAnexos())data.anexos.push({id:a.id,name:a.name,type:a.type,size:a.size,b64:await blobToB64(a.blob)})}
+    download(JSON.stringify(data),`backup_faturas_${todayISO()}${withPdf?'_com_pdf':''}.json`,'application/json')}catch(e){dbErr(e)}
+}
+async function importBackup(file){
+  let d;try{d=JSON.parse(await file.text())}catch{throw new Error('O arquivo não é um JSON válido.')}
+  const recs=Array.isArray(d)?d:d&&d.records;if(!Array.isArray(recs))throw new Error('Formato de backup inválido.');
+  const ok=[],extra=[];
+  recs.forEach(r=>{if(!r||typeof r!=='object')return;const n={...r};n.tomador=String(n.tomador||'').toUpperCase().trim();n.transportadora=normName(n.transportadora);n.titulo=normTitulo(n.titulo);
+    if(!n.tomador||!n.titulo||typeof n.valor!=='number'||!Number.isFinite(n.valor)||!/^\d{4}-\d{2}-\d{2}$/.test(n.vencimento||''))return;
+    n.status=normStatus(n.status)||'AGUARDANDO ANALISE';n.id=String(n.id||uid());n.chave=chaveOf(n);
+    if(n.pdfData){try{const b=dataUrlToBlob(n.pdfData);extra.push({id:n.id,name:n.pdfName||'fatura.pdf',type:'application/pdf',size:b.size,blob:b});n.temAnexo=true;n.anexoNome=n.pdfName||'fatura.pdf'}catch{}delete n.pdfData;delete n.pdfName}
+    ['peso','frete'].forEach(k=>{if(typeof n[k]!=='number'||!Number.isFinite(n[k]))n[k]=null});ok.push(n)});
+  if(!ok.length)throw new Error('Nenhum registro válido encontrado no backup.');
+  if(!confirm(`Importar ${ok.length} registro(s) válidos de ${recs.length}? Registros com o mesmo identificador serão atualizados.`))return;
+  (d.anexos||[]).forEach(a=>{try{if(a&&a.id&&a.b64)extra.push({id:a.id,name:a.name||'fatura.pdf',type:'application/pdf',size:a.size||0,blob:b64ToBlob(a.b64,'application/pdf')})}catch{}});
+  await tx([STORE,ANX],'readwrite',(s,a)=>{ok.forEach(r=>s.put(r));extra.forEach(x=>a.put(x))});
+  await logAudit('bulk','restauração backup',`${ok.length} registros`);
+  await refresh();toast(`Backup importado: ${ok.length} registro(s).`);
+}
+
+/* ================= NAVEGAÇÃO ================= */
+let curPage='dashboard';
+const pageTitles={dashboard:'Dashboard',abc:'Curva ABC',consulta:'Faturas',cadastro:'Cadastro',dados:'Importar e backup',conta:'Minha conta',usuarios:'Usuários',auditoria:'Auditoria'};
+const pageSubs={dashboard:()=>`${int(baseSet().length)} faturas no filtro atual`,abc:()=>'Classificação de Pareto (A/B/C) sobre os filtros do Dashboard',consulta:()=>'Pesquisa, edição e exportação',cadastro:()=>'Formulário de fatura',dados:()=>'TXT e backups',conta:()=>'Segurança da conta',usuarios:()=>'Gerenciamento de acessos',auditoria:()=>'Histórico de alterações'};
+function showPage(n){
+  if(n==='usuarios'&&!isAdmin())n='dashboard';
+  if(n==='auditoria'&&!isAdmin())n='dashboard';
+  curPage=n;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+n));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===n));
+  $('pageTitle').textContent=pageTitles[n];$('pageSub').textContent=pageSubs[n]();scrollTo(0,0);
+  if(n==='abc')renderAbc();if(n==='usuarios')renderUsers();if(n==='auditoria')renderAudit();
+}
+async function renderAudit(){
+  if(!isAdmin())return;
+  const filter=$('auditFilter').value;
+  let rows=await allAudit();
+  rows.sort((a,b)=>b.when.localeCompare(a.when));
+  if(filter)rows=rows.filter(r=>r.action===filter);
+  $('auditCount').textContent=`${rows.length} evento(s)`;
+  $('auditRows').innerHTML=rows.length?rows.slice(0,500).map(r=>{
+    const when=new Date(r.when).toLocaleString('pt-BR');
+    return `<tr class="audit-row"><td>${when}</td><td><strong>${esc(r.user)}</strong></td><td><span class="audit-action ${esc(r.action)}">${esc(r.action)}</span></td><td>${esc(r.target)}</td><td class="det">${esc(r.details)}</td></tr>`;
+  }).join(''):'<tr><td colspan="5" class="empty">Sem eventos.</td></tr>';
+}
+$('auditFilter').addEventListener('change',renderAudit);
+$('auditClear').addEventListener('click',async()=>{if(!isAdmin())return;if(!confirm('Apagar todo o histórico de auditoria?'))return;try{await clearAudit();renderAudit();toast('Histórico limpo.')}catch(e){dbErr(e)}});
+
+async function renderAll(){
+  renderDashboard();renderTable();fillSelects();if(curPage==='abc')renderAbc();if(curPage==='auditoria')renderAudit();
+  $('dbCount').textContent=int(invoices.length);const m=meta.get();$('lastImport').textContent=m.when?`${m.when} (${m.file})`:'—';
+  try{$('pdfCount').textContent=int(await countAnexos())}catch{}
+}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-f],[data-sort],[data-edit],[data-del],[data-cond],[data-viewpdf],[data-open],[data-abc],[data-udel],[data-ureset],#clearFiltersBtn,#abcClear,#alertToggle,#applyImport,#cancelImport,#batchStatus,#batchDelete,#batchClear');if(!t)return;
+  if(t.dataset.f){const s=F[t.dataset.f],k=t.dataset.k;s.has(k)?s.delete(k):s.add(k);renderDashboard();if(curPage==='abc')renderAbc()}
+  else if(t.dataset.cond){activeCondicao=t.dataset.cond;renderDashboard()}
+  else if(t.dataset.viewpdf)openPdf(t.dataset.viewpdf);
+  else if(t.dataset.open||t.dataset.abc){$('search').value=t.dataset.open||t.dataset.abc;$('filterStatus').value=$('filterTomador').value=$('filterTransportadora').value='';T.page=0;showPage('consulta');renderTable()}
+  else if(t.id==='clearFiltersBtn'||t.id==='abcClear'){Object.values(F).forEach(s=>s.clear());dateRange={de:'',ate:''};renderDashboard();if(curPage==='abc')renderAbc()}
+  else if(t.id==='alertToggle'){alertsOpen=!alertsOpen;renderDashboard()}
+  else if(t.dataset.sort){T.dir=T.sort===t.dataset.sort?-T.dir:1;T.sort=t.dataset.sort;renderTable()}
+  else if(t.dataset.edit)editRecord(t.dataset.edit);
+  else if(t.dataset.del){if(!isAdmin())return;const x=invoices.find(r=>r.id===t.dataset.del);if(x&&confirm(`Excluir a fatura ${x.titulo} (${x.tomador} / ${x.transportadora})?`)){try{await delRecord(x.id);await logAudit('delete','fatura '+x.titulo,`${x.tomador} · ${money(x.valor)}`);await refresh()}catch(err){dbErr(err)}}}
+  else if(t.dataset.udel){if(!isAdmin())return;const u=await ensureUsers(),n=t.dataset.udel;if(n===currentUser.name)return;if(Object.values(u).filter(x=>x.role==='admin').length<=1&&u[n].role==='admin'){toast('Não é possível excluir o último administrador.','err');return}if(confirm(`Excluir o usuário ${n}?`)){delete u[n];writeUsers(u);await logAudit('auth','usuário '+n,'Excluído');renderUsers()}}
+  else if(t.dataset.ureset){if(!isAdmin())return;const n=t.dataset.ureset,p=prompt(`Nova senha provisória para ${n} (mín. 8 caracteres):`);if(!p)return;if(p.length<8){toast('Senha muito curta.','err');return}const u=await ensureUsers();u[n]=await mkUser(p,u[n].role,true);writeUsers(u);await logAudit('auth','usuário '+n,'Senha redefinida');renderUsers();toast('Senha redefinida. O usuário deverá trocá-la no próximo acesso.')}
+  else if(t.id==='applyImport')applyImport();
+  else if(t.id==='cancelImport'){pending=null;$('importPreview').innerHTML=''}
+  else if(t.id==='batchClear'){selected.clear();renderTable()}
+  else if(t.id==='batchStatus'){
+    const ns=prompt('Novo status para '+selected.size+' fatura(s):\n'+STATUS_REAL.join(' / '));
+    const normSt=ns&&normStatus(ns);
+    if(!normSt){if(ns)toast('Status inválido.','err');return}
+    try{await tx(STORE,'readwrite',s=>{selected.forEach(id=>{const o=invoices.find(r=>r.id===id);if(o)s.put({...o,status:normSt,updatedAt:new Date().toISOString()})})});
+      await logAudit('bulk','status em lote',`${selected.size} → ${normSt}`);await refresh();selected.clear();toast('Status atualizado.')}catch(e){dbErr(e)}
+  }
+  else if(t.id==='batchDelete'){
+    if(!isAdmin())return;
+    if(!confirm(`Excluir ${selected.size} fatura(s)? Essa ação não pode ser desfeita.`))return;
+    try{await tx([STORE,ANX],'readwrite',(s,a)=>{selected.forEach(id=>{s.delete(id);a.delete(id)})});
+      await logAudit('bulk','exclusão em lote',`${selected.size} registros`);await refresh();selected.clear();toast('Faturas excluídas.')}catch(e){dbErr(e)}
+  }
+});
+document.addEventListener('change',async e=>{
+  if(e.target.id==='incCanc'){incCanc=e.target.checked;renderDashboard();if(curPage==='abc')renderAbc()}
+  else if(e.target.id==='avgExcl'){avgExcl=+e.target.value;renderDashboard()}
+  else if(e.target.id==='vencDe'){dateRange.de=e.target.value;renderDashboard();if(curPage==='abc')renderAbc()}
+  else if(e.target.id==='vencAte'){dateRange.ate=e.target.value;renderDashboard();if(curPage==='abc')renderAbc()}
+  else if(e.target.id==='selAll'){
+    const list=tableList().slice(T.page*T.size,(T.page+1)*T.size);
+    if(e.target.checked)list.forEach(x=>selected.add(x.id));else list.forEach(x=>selected.delete(x.id));
+    renderTable();
+  }
+  else if(e.target.dataset.sel!==undefined){
+    const id=e.target.dataset.sel;
+    if(e.target.checked)selected.add(id);else selected.delete(id);
+    renderBatchBar();
+  }
+});
+function readAbcControls(){ABC.dim=$('abcDim').value;ABC.met=$('abcMet').value;ABC.a=Math.min(95,Math.max(50,+$('abcA').value||80));ABC.b=Math.min(99,Math.max(60,+$('abcB').value||95));ABC.top=+$('abcTop').value;renderAbc()}
+['abcDim','abcMet','abcA','abcB','abcTop'].forEach(id=>$(id).addEventListener('change',readAbcControls));
+$('abcCsv').addEventListener('click',exportAbcCsv);
+document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
+['newTop','newFromList'].forEach(id=>$(id).addEventListener('click',()=>{resetForm();showPage('cadastro')}));
+$('clearForm').addEventListener('click',resetForm);$('exportTop').addEventListener('click',exportBackup);$('exportBtn').addEventListener('click',exportBackup);$('csvBtn').addEventListener('click',exportCSV);$('xlsBtn').addEventListener('click',exportExcel);
+['peso','valor','frete','recebimento','envio','vencimento','status'].forEach(id=>$(id).addEventListener('input',updateCalc));
+$('importFile').addEventListener('change',async e=>{const f=e.target.files[0];if(f){try{await importBackup(f)}catch(err){alert('Não foi possível importar: '+err.message)}}e.target.value=''});
+$('txtFile').addEventListener('change',e=>{const f=e.target.files[0];if(f)handleTxt(f);e.target.value=''});
+$('wipeBtn').addEventListener('click',async()=>{if(!isAdmin())return;if(!confirm('Apagar TODOS os registros e PDFs do banco local? Exporte um backup antes.')||!confirm('Confirma novamente: apagar tudo?'))return;try{await clearAll();await logAudit('bulk','wipe','Todos os registros apagados');await refresh()}catch(e){dbErr(e)}});
+['search','filterStatus','filterTomador','filterTransportadora'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',()=>{T.page=0;renderTable()}));
+$('prevP').addEventListener('click',()=>{T.page=Math.max(0,T.page-1);renderTable()});
+$('nextP').addEventListener('click',()=>{T.page++;renderTable()});
+
+document.getElementById('resetAdmin').addEventListener('click',()=>{
+  if(confirm('Redefinir acesso? A senha voltará a ser admin/carlos123. As faturas NÃO são afetadas.')){
+    localStorage.removeItem('faturas_users_v2');
+    localStorage.removeItem('faturas_lock_v2');
+    sessionStorage.clear();
+    location.reload();
+  }
+});
+
+let started=false;
+async function startApp(){
+  if(started)return;
+  try{db=await openDB();started=true;fillSelects();await refresh();updateCalc();
+    if(navigator.storage&&navigator.storage.persist){try{const ok=(await navigator.storage.persisted())||(await navigator.storage.persist());$('persistState').textContent=ok?'sim':'não concedido'}catch{$('persistState').textContent='—'}}else $('persistState').textContent='indisponível'}
+  catch(e){console.error(e);alert('Erro ao abrir o banco local: '+(e.message||e))}
+}
+checkAuth();
+</script>
+</body>
+</html>
