@@ -20,7 +20,8 @@ public final class JourneyService extends Service implements LocationListener {
     private final Handler h=new Handler(Looper.getMainLooper());
     private final ExecutorService net=Executors.newSingleThreadExecutor();
     private LocationManager location;private NotificationManager nm;
-    private boolean ready,paused,ending,inflight,listening,destroyed;private long anchor,anchorElapsed,lease,expires,uploadUntil,lastCapture,lastSync,lastEvent,guard=2000;
+    private boolean ready,paused,ending,inflight,listening,destroyed;private long anchor,anchorElapsed,lease,expires,uploadUntil,lastSync,lastEvent,guard=2000;
+    private long nextCapture; private Location candidate;
     private int interval=15,tech;private String token="";private JSONArray windows=new JSONArray(),queue=new JSONArray();private JourneyStore store;
     private final Runnable tick=new Runnable(){public void run(){if(!destroyed){pulse();h.postDelayed(this,1000);}}};
     private long now(){return anchor+Math.max(0,SystemClock.elapsedRealtime()-anchorElapsed);}
@@ -60,18 +61,53 @@ public final class JourneyService extends Service implements LocationListener {
     }
     private void add(String kind,JSONObject gps,long t){if(!ready||destroyed)return;try{if(queue.length()>=4000)throw new IllegalStateException();t=Math.max(lastEvent,t);JSONObject o=new JSONObject().put("id",UUID.randomUUID().toString()).put("at",t).put("kind",kind);if(gps!=null)o.put("gps",gps);queue.put(o);lastEvent=t;persist();}catch(Exception e){removeGPS();shutdown("Fila local indisponível; coleta encerrada");}}
     private void personalPause(){if(!ready||ending||paused)return;paused=true;removeGPS();add("pause",null,Math.min(now(),expires));announce("Pausa pessoal · GPS desligado");sync();}
-    private void personalResume(){if(!ready||ending||!paused)return;if(!permissions()||!inWindow(now())||now()+guard>=lease){announce("Pausa mantida · aguarde horário e conexão autorizados");sync();return;}paused=false;add("resume",null,now());lastCapture=0;announce("Retomada autorizada");sync();}
+    private void personalResume(){if(!ready||ending||!paused)return;if(!permissions()||!inWindow(now())||now()+guard>=lease){announce("Pausa mantida · aguarde horário e conexão autorizados");sync();return;}paused=false;add("resume",null,now());nextCapture=0;announce("Retomada autorizada");sync();}
     private void pulse(){if(!running||destroyed)return;if(!ready)return;
         if(ending){removeGPS();if(!inflight)sync();return;}
         if(!permissions()){finish("Permissões removidas · coleta encerrada");return;}
         if(now()+guard>=expires){finish("Fim do expediente · GPS desligado");return;}
         if(!canCollect()){removeGPS();announce(paused?"Pausa pessoal · GPS desligado":!inWindow(now())?"Intervalo programado · GPS desligado":"Aguardando renovação do servidor · GPS desligado");}
-        else{try{if(!listening&&location.isProviderEnabled(LocationManager.GPS_PROVIDER)){location.requestLocationUpdates(LocationManager.GPS_PROVIDER,Math.max(1000,interval*1000L),0,this,Looper.getMainLooper());listening=true;}if(SystemClock.elapsedRealtime()-lastCapture>=interval*1000L+3000){lastCapture=SystemClock.elapsedRealtime();add("unknown",null,now());}announce(location.isProviderEnabled(LocationManager.GPS_PROVIDER)?"GPS profissional ativo · "+interval+" s · fila "+queue.length():"GPS indisponível · sem comprovação");}catch(Exception e){finish("GPS indisponível · coleta encerrada");return;}}
+        else{try{
+            long elapsed=SystemClock.elapsedRealtime();
+            if(!listening&&location.isProviderEnabled(LocationManager.GPS_PROVIDER)){
+                // Aquisicao frequente, envio apenas na cadencia autorizada.
+                location.requestLocationUpdates(LocationManager.GPS_PROVIDER,Math.min(5000L,interval*1000L),0,this,Looper.getMainLooper());
+                listening=true;
+                announce("Aguardando primeira leitura GPS confiável");
+            }
+            if(nextCapture==0)nextCapture=elapsed+interval*1000L;
+            if(elapsed>=nextCapture){
+                nextCapture=elapsed+interval*1000L;
+                Location p=candidate; candidate=null;
+                long age=p==null?Long.MAX_VALUE:elapsed-p.getElapsedRealtimeNanos()/1000000L;
+                long t=p==null?now():now()-age;
+                if(p!=null&&age>=0&&age<=10000&&lastEvent>0&&t-lastEvent<Math.max(1,interval-3)*1000L){candidate=p;nextCapture=elapsed+1000;return;}
+                if(p!=null&&age>=0&&age<=10000&&inWindow(t)&&t+guard<lease&&t+guard<expires&&t>=lastEvent){
+                    add("sample",new JSONObject().put("lat",p.getLatitude()).put("lng",p.getLongitude()).put("accuracy",p.getAccuracy()).put("mock",false),t);
+                    if(!running||destroyed)return;
+                    announce("GPS confiável · precisão "+Math.round(p.getAccuracy())+" m · fila "+queue.length());
+                }else{
+                    add("unknown",null,now());
+                    if(!running||destroyed)return;
+                    announce(location.isProviderEnabled(LocationManager.GPS_PROVIDER)?"Aguardando GPS confiável (até 50 m)":"GPS indisponível · sem comprovação");
+                }
+            }
+        }catch(Exception e){finish("GPS indisponível · coleta encerrada");return;}}
         if(SystemClock.elapsedRealtime()-lastSync>=15000)sync();
     }
-    @Override public void onLocationChanged(Location p){if(!canCollect())return;long e=SystemClock.elapsedRealtime(),age=e-p.getElapsedRealtimeNanos()/1000000L;if(age<0||age>10000||e-lastCapture<interval*1000L-1000)return;long t=now()-age;if(!inWindow(t)||t+guard>=lease)return;lastCapture=e;try{boolean mock=Build.VERSION.SDK_INT>=31?p.isMock():p.isFromMockProvider();if(mock||!p.hasAccuracy()||p.getAccuracy()>50){add("unknown",null,t);return;}add("sample",new JSONObject().put("lat",p.getLatitude()).put("lng",p.getLongitude()).put("accuracy",p.getAccuracy()).put("mock",false),t);}catch(Exception x){add("unknown",null,t);}}
+    @Override public void onLocationChanged(Location p){
+        if(!canCollect()||p==null)return;
+        long e=SystemClock.elapsedRealtime(),age=e-p.getElapsedRealtimeNanos()/1000000L;
+        if(age<0||age>10000)return;
+        long t=now()-age;
+        if(!inWindow(t)||t+guard>=lease||t+guard>=expires||t<lastEvent)return;
+        boolean mock=Build.VERSION.SDK_INT>=31?p.isMock():p.isFromMockProvider();
+        if(mock||!p.hasAccuracy()||!Float.isFinite(p.getAccuracy())||p.getAccuracy()<0||p.getAccuracy()>50)return;
+        if(!Double.isFinite(p.getLatitude())||!Double.isFinite(p.getLongitude())||Math.abs(p.getLatitude())>90||Math.abs(p.getLongitude())>180||(p.getLatitude()==0&&p.getLongitude()==0))return;
+        if(candidate==null||p.getElapsedRealtimeNanos()>=candidate.getElapsedRealtimeNanos())candidate=new Location(p);
+    }
     @Override public void onProviderDisabled(String provider){removeGPS();}@Override public void onProviderEnabled(String provider){}@Override public void onStatusChanged(String provider,int s,Bundle extras){}
-    private void removeGPS(){if(listening){try{location.removeUpdates(this);}catch(SecurityException ignored){}listening=false;}}
+    private void removeGPS(){candidate=null;nextCapture=0;if(listening){try{location.removeUpdates(this);}catch(SecurityException ignored){}listening=false;}}
     private void sync(){if(!ready||inflight||destroyed)return;lastSync=SystemClock.elapsedRealtime();inflight=true;final JSONArray send;try{send=batch(queue);}catch(Exception e){shutdown("Fila inválida");return;}final long sent=SystemClock.elapsedRealtime();net.execute(()->{try{JSONObject reply=JourneyTransport.sync(token,send);long recv=SystemClock.elapsedRealtime();h.post(()->{if(destroyed)return;inflight=false;try{queue=remaining(queue,reply.getJSONArray("ack"));persist();if(reply.optBoolean("ended")){ending=true;removeGPS();}else applyGrant(reply,sent,recv);if(ending&&queue.length()==0){store.clear();shutdown("Jornada encerrada · dados sincronizados");}else if(ending)sync();else if(reply.optInt("dropped")>0)announce("Eventos recusados · confira com a gestão");}catch(Exception x){shutdown("Sincronização interrompida; confira fila local");}});}catch(Exception e){h.post(()->{if(destroyed)return;inflight=false;if(e instanceof JourneyTransport.HttpError&&(((JourneyTransport.HttpError)e).code==401||((JourneyTransport.HttpError)e).code==403)){removeGPS();shutdown("Autorização revogada · fila protegida para conferência");}else if(ending)shutdown("Jornada encerrada · sincronize pendências ao reconectar");else announce("Sem comunicação · fila local "+queue.length());});}});}
     private void finish(String reason){if(ending)return;ending=true;removeGPS();if(!ready){shutdown(reason);return;}add("stop",null,Math.min(now(),expires));announce(reason);sync();}
     private void shutdown(String text){removeGPS();status=text;running=false;h.removeCallbacks(tick);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
