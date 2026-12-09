@@ -29,7 +29,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.13'
-          cache-disabled: true
+          cache-disabled: false
       - name: Preparar Android SDK
         shell: bash
         run: |
@@ -58,20 +58,38 @@ jobs:
           test -x "$sdk/build-tools/35.0.0/apksigner"
           java -version
           gradle --version
+      - name: Restaurar assinatura de homologacao (opcional)
+        shell: bash
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.TECHPOINT_DEBUG_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$DEBUG_KEYSTORE_B64" ]]; then
+            mkdir -p "$HOME/.android"
+            umask 077
+            printf '%s' "$DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          else
+            echo 'Assinatura de depuracao efemera. Nao use para distribuicao permanente.'
+          fi
       - name: Compilar APK de homologacao
         run: gradle --no-daemon --stacktrace :app:assembleDebug
+      - name: Limpar chave de homologacao
+        if: always()
+        shell: bash
+        run: rm -f "$HOME/.android/debug.keystore"
       - name: Conferir assinatura e gerar SHA256
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p entrega
-          cp app/build/outputs/apk/debug/app-debug.apk entrega/TECHPOINT_V2_4.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs entrega/TECHPOINT_V2_4.apk
-          (cd entrega && sha256sum TECHPOINT_V2_4.apk > SHA256.txt)
+          cp app/build/outputs/apk/debug/app-debug.apk entrega/TECHPOINT_V2_5.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs entrega/TECHPOINT_V2_5.apk
+          (cd entrega && sha256sum TECHPOINT_V2_5.apk > SHA256.txt)
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v6
         with:
-          name: TECHPOINT-APK-V2.4
+          name: TECHPOINT-APK-V2.5
           path: entrega/
           if-no-files-found: error
           retention-days: 7
