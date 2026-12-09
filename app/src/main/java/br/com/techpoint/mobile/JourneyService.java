@@ -23,7 +23,7 @@ public final class JourneyService extends Service implements LocationListener {
         JourneyService x=current;if(x==null||!x.canCollect()||x.destroyed)throw new IllegalStateException("Fora da jornada autorizada");
         long t=x.now();JSONObject mark=new JSONObject().put("id",UUID.randomUUID().toString()).put("at",t).put("deviceAt",java.time.Instant.now().toString()).put("kind",kind).put("site",site).put("unit",unit).put("report",report).put("photo",photo);
         Location g=x.lastGood;long age=g==null?Long.MAX_VALUE:SystemClock.elapsedRealtime()-g.getElapsedRealtimeNanos()/1000000L;
-        if(g!=null&&age>=0&&age<=10000&&x.inWindow(t-age))mark.put("gps",new JSONObject().put("lat",g.getLatitude()).put("lng",g.getLongitude()).put("accuracy",g.getAccuracy()).put("mock",false));
+        if(g!=null&&g.getAccuracy()<=x.markAccuracy&&age>=0&&age<=10000&&x.inWindow(t-age))mark.put("gps",new JSONObject().put("lat",g.getLatitude()).put("lng",g.getLongitude()).put("accuracy",g.getAccuracy()).put("mock",false));
         OfflineMarks.add(x,x.tech,x.token,mark);x.lastSync=0;return mark.getString("id");
     }
     private JSONObject health(){if(!canCollect())return null;try{int b=getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);return new JSONObject().put("battery",b).put("accuracy",observedAccuracy==null?JSONObject.NULL:observedAccuracy).put("pending",queue.length()).put("failures",Math.min(failures,100000)).put("state",healthState);}catch(Exception e){return null;}}
@@ -32,8 +32,10 @@ public final class JourneyService extends Service implements LocationListener {
     private final ExecutorService net=Executors.newSingleThreadExecutor();
     private LocationManager location;private NotificationManager nm;
     private boolean ready,paused,ending,inflight,listening,destroyed;private long anchor,anchorElapsed,lease,expires,uploadUntil,lastSync,lastEvent,guard=2000;
-    private long nextCapture; private Location candidate;
-    private int interval=15,tech;private String token="";private JSONArray windows=new JSONArray(),queue=new JSONArray();private JourneyStore store;
+    private long nextCapture; private Location candidate; private long acquisitionStarted;
+    private long freshAge(){return Math.max(10000L,Math.min(30000L,interval*500L));}
+    private long syncCadence(){return Math.min(30,interval)*1000L;}
+    private int interval=15,tech,journeyAccuracy=50,markAccuracy=50; private String providerInfo="";private final Map<String,String> providerObservations=new LinkedHashMap<>();private String token="";private JSONArray windows=new JSONArray(),queue=new JSONArray();private JourneyStore store;
     private final Runnable tick=new Runnable(){public void run(){if(!destroyed){pulse();h.postDelayed(this,1000);}}};
     private long now(){return anchor+Math.max(0,SystemClock.elapsedRealtime()-anchorElapsed);}
     private boolean inWindow(long t){for(int i=0;i<windows.length();i++){JSONArray w=windows.optJSONArray(i);if(w!=null&&t-guard>=w.optLong(0)&&t+guard<w.optLong(1))return true;}return false;}
@@ -41,7 +43,7 @@ public final class JourneyService extends Service implements LocationListener {
     private boolean canCollect(){return ready&&!ending&&!paused&&permissions()&&now()+guard<lease&&now()+guard<expires&&inWindow(now());}
     @Override public void onCreate(){super.onCreate();current=this;nm=getSystemService(NotificationManager.class);location=getSystemService(LocationManager.class);nm.createNotificationChannel(new NotificationChannel(CHANNEL,"TECHPOINT · Jornada profissional",NotificationManager.IMPORTANCE_LOW));}
     private PendingIntent action(String action,int id){return PendingIntent.getService(this,id,new Intent(this,JourneyService.class).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
-    private Notification notification(String text){PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("TECHPOINT · Jornada profissional").setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);if(ready&&!ending)b.addAction(new Notification.Action.Builder(null,paused?"Retomar":"Pausa pessoal",action(paused?RESUME:PAUSE,2)).build());b.addAction(new Notification.Action.Builder(null,"Encerrar",action(STOP,3)).build());return b.build();}
+    private Notification notification(String text){PendingIntent open=PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);Notification.Builder b=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("TECHPOINT · Jornada profissional").setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);if(ready&&!ending)b.addAction(new Notification.Action.Builder(null,paused?"Retomar":"Pausa pessoal",action(paused?RESUME:PAUSE,2)).build());b.addAction(new Notification.Action.Builder(null,"Encerrar",action(STOP,3)).build());return b.build();}
     private void announce(String text){if(!text.equals(status)){status=text;nm.notify(NOTE,notification(text));}}
     @Override public int onStartCommand(Intent i,int flags,int id){String a=i==null?null:i.getAction();
         if(START.equals(a)&&!running){
@@ -61,7 +63,7 @@ public final class JourneyService extends Service implements LocationListener {
             h.post(()->{if(destroyed)return;inflight=false;if(ending){shutdown("Autorização cancelada; sem coleta");return;}try{tech=person;store=local;token=grant.getString("token");queue=new JSONArray();applyGrant(grant,sent,received);ready=true;persist();announce("Monitoramento autorizado"+(held>0?" · "+held+" arquivo(s) anterior(es) protegido(s) para conferência":""));}catch(Exception e){shutdown("Não foi possível proteger a fila local");}});
         }catch(Exception e){h.post(()->{if(!destroyed){inflight=false;shutdown("Jornada não iniciada: "+safe(e));}});}});}
     private static String safe(Exception e){if(e instanceof JourneyTransport.HttpError)return e.getMessage();return "conexão, autorização ou armazenamento indisponível";}
-    private void applyGrant(JSONObject g,long sent,long received)throws Exception{if(received-sent>5000)throw new IllegalStateException("Latência excessiva");long candidate=g.getLong("server")+(received-sent)/2;long local=SystemClock.elapsedRealtime();candidate+=Math.max(0,local-received);anchor=ready?Math.max(now(),candidate):candidate;anchorElapsed=local;guard=Math.max(2000,received-sent+500);lease=g.getLong("lease");expires=g.getLong("expires");uploadUntil=g.getLong("uploadUntil");windows=g.getJSONArray("windows");interval=g.getInt("interval");if(interval!=15&&interval!=30&&interval!=60&&interval!=120)throw new IllegalStateException();}
+    private void applyGrant(JSONObject g,long sent,long received)throws Exception{if(received-sent>5000)throw new IllegalStateException("Latência excessiva");long candidate=g.getLong("server")+(received-sent)/2;long local=SystemClock.elapsedRealtime();candidate+=Math.max(0,local-received);anchor=ready?Math.max(now(),candidate):candidate;anchorElapsed=local;guard=Math.max(2000,received-sent+500);lease=g.getLong("lease");expires=g.getLong("expires");uploadUntil=g.getLong("uploadUntil");windows=g.getJSONArray("windows");interval=g.getInt("interval");journeyAccuracy=Math.max(50,Math.min(500,g.optInt("journeyAccuracy",50)));markAccuracy=Math.max(5,Math.min(50,g.optInt("markAccuracy",50)));if(interval!=15&&interval!=30&&interval!=60&&interval!=120)throw new IllegalStateException();}
     private void persist() throws Exception {if(store!=null)store.save(new JSONObject().put("token",token).put("events",queue).put("uploadUntil",uploadUntil));}
     private static JSONArray batch(JSONArray q)throws Exception{JSONArray out=new JSONArray();for(int i=0;i<Math.min(200,q.length());i++)out.put(q.getJSONObject(i));return out;}
     private static JSONArray remaining(JSONArray q,JSONArray ack)throws Exception{HashSet<String> ids=new HashSet<>();for(int i=0;i<ack.length();i++)ids.add(ack.getString(i));JSONArray out=new JSONArray();for(int i=0;i<q.length();i++)if(!ids.contains(q.getJSONObject(i).getString("id")))out.put(q.getJSONObject(i));return out;}
@@ -94,11 +96,11 @@ public final class JourneyService extends Service implements LocationListener {
             long elapsed=SystemClock.elapsedRealtime();
             if(!listening){
                 // Aquisicao frequente, envio apenas na cadencia autorizada.
-                long cadence=Math.min(15000L,Math.max(5000L,interval*500L));
-                for(String provider:new String[]{LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
-                    if(location.isProviderEnabled(provider)){location.requestLocationUpdates(provider,cadence,0,this,Looper.getMainLooper());listening=true;}
+                long cadence=Math.min(30000L,Math.max(5000L,interval*500L));providerInfo="";acquisitionStarted=elapsed;
+                for(String provider:new String[]{"fused",LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER}){
+                    try{if(location.getAllProviders().contains(provider)&&location.isProviderEnabled(provider)){location.requestLocationUpdates(provider,cadence,0,this,Looper.getMainLooper());listening=true;providerInfo+=(providerInfo.isEmpty()?"":"/")+provider;}}catch(IllegalArgumentException|SecurityException ignored){}
                 }
-                if(listening)announce("Aguardando primeira leitura GPS confiável");
+                if(listening)announce("Buscando localização · "+providerInfo);
             }
             if(nextCapture==0)nextCapture=elapsed+interval*1000L;
             if(elapsed>=nextCapture){
@@ -106,34 +108,38 @@ public final class JourneyService extends Service implements LocationListener {
                 Location p=candidate; candidate=null;
                 long age=p==null?Long.MAX_VALUE:elapsed-p.getElapsedRealtimeNanos()/1000000L;
                 long t=p==null?now():now()-age;
-                if(p!=null&&age>=0&&age<=10000&&lastEvent>0&&t-lastEvent<Math.max(1,interval-3)*1000L){candidate=p;nextCapture=elapsed+1000;if(elapsed-lastSync>=15000)sync();return;}
-                if(p!=null&&age>=0&&age<=10000&&inWindow(t)&&t+guard<lease&&t+guard<expires&&t>=lastEvent){
-                    add("sample",new JSONObject().put("lat",p.getLatitude()).put("lng",p.getLongitude()).put("accuracy",p.getAccuracy()).put("mock",false),t);
+                if(p!=null&&age>=0&&age<=freshAge()&&lastEvent>0&&t-lastEvent<Math.max(1,interval-3)*1000L){candidate=p;nextCapture=elapsed+1000;if(elapsed-lastSync>=syncCadence())sync();return;}
+                if(p!=null&&p.getAccuracy()<=journeyAccuracy&&age>=0&&age<=freshAge()&&inWindow(t)&&t+guard<lease&&t+guard<expires&&t>=lastEvent){
+                    add("sample",new JSONObject().put("lat",p.getLatitude()).put("lng",p.getLongitude()).put("accuracy",p.getAccuracy()).put("mock",false).put("provider",p.getProvider()),t);
                     if(!running||destroyed)return;
-                    healthState="gps_ok";announce("GPS confiável · precisão "+Math.round(p.getAccuracy())+" m · fila "+queue.length());
+                    observedAccuracy=p.getAccuracy();healthState=p.getAccuracy()<=50?"gps_ok":"gps_approx";announce((p.getAccuracy()<=50?"GPS confiável":"Posição aproximada")+" · "+Math.round(p.getAccuracy())+" m · "+p.getProvider()+" · fila "+queue.length()+" · "+providerSummary());
                 }else{
                     add("unknown",null,now());
                     if(!running||destroyed)return;
-                    healthState=listening?"gps_unknown":"gps_off";announce(listening?"Aguardando GPS ≤ 50 m · última precisão "+(observedAccuracy==null?"—":Math.round(observedAccuracy)+" m"):"GPS indisponível · sem comprovação");
+                    healthState=listening?"gps_unknown":"gps_off";announce(listening?"Aguardando localização ≤ "+journeyAccuracy+" m · "+providerSummary()+" · última precisão "+(observedAccuracy==null?"—":Math.round(observedAccuracy)+" m"):"GPS indisponível · sem comprovação");
                 }
             }
         }catch(Exception e){finish("GPS indisponível · coleta encerrada");return;}}
-        if(SystemClock.elapsedRealtime()-lastSync>=15000)sync();
+        if(SystemClock.elapsedRealtime()-lastSync>=syncCadence())sync();
     }
     @Override public void onLocationChanged(Location p){
         if(!canCollect()||p==null)return;
         long e=SystemClock.elapsedRealtime(),age=e-p.getElapsedRealtimeNanos()/1000000L;
-        if(age<0||age>10000)return;
+        if(age<0||age>freshAge()||p.getElapsedRealtimeNanos()/1000000L<acquisitionStarted)return;
         long t=now()-age;
         if(!inWindow(t)||t+guard>=lease||t+guard>=expires||t<lastEvent)return;
         boolean mock=Build.VERSION.SDK_INT>=31?p.isMock():p.isFromMockProvider();
         if(!mock&&p.hasAccuracy()&&Float.isFinite(p.getAccuracy())&&p.getAccuracy()>=0)observedAccuracy=p.getAccuracy();
-        if(mock||!p.hasAccuracy()||!Float.isFinite(p.getAccuracy())||p.getAccuracy()<0||p.getAccuracy()>50)return;
+        if(mock){providerObservations.put(p.getProvider(),"simulado");candidate=null;lastGood=null;healthState="gps_unknown";announce("Localização simulada detectada · leitura recusada");return;}
+        providerObservations.put(p.getProvider(),p.hasAccuracy()&&Float.isFinite(p.getAccuracy())&&p.getAccuracy()>0?Math.round(p.getAccuracy())+" m":"sem precisão");
+        if(!p.hasAccuracy()||!Float.isFinite(p.getAccuracy())||p.getAccuracy()<=0||p.getAccuracy()>journeyAccuracy)return;
         if(!Double.isFinite(p.getLatitude())||!Double.isFinite(p.getLongitude())||Math.abs(p.getLatitude())>90||Math.abs(p.getLongitude())>180||(p.getLatitude()==0&&p.getLongitude()==0))return;
-        if(candidate==null||p.getElapsedRealtimeNanos()>=candidate.getElapsedRealtimeNanos())candidate=new Location(p);lastGood=new Location(p);
+        if(candidate==null||e-candidate.getElapsedRealtimeNanos()/1000000L>freshAge()||p.getAccuracy()+age/1000.0<candidate.getAccuracy()+(e-candidate.getElapsedRealtimeNanos()/1000000L)/1000.0)candidate=new Location(p);
+        if(p.getAccuracy()<=markAccuracy&&(lastGood==null||p.getElapsedRealtimeNanos()>=lastGood.getElapsedRealtimeNanos()))lastGood=new Location(p);
     }
     @Override public void onProviderDisabled(String provider){removeGPS();}@Override public void onProviderEnabled(String provider){}@Override public void onStatusChanged(String provider,int s,Bundle extras){}
-    private void removeGPS(){candidate=null;lastGood=null;observedAccuracy=null;healthState="waiting";nextCapture=0;if(listening){try{location.removeUpdates(this);}catch(SecurityException ignored){}listening=false;}}
+    private String providerSummary(){StringBuilder b=new StringBuilder();for(String source:new String[]{"fused","gps","network"}){if(providerObservations.containsKey(source)){if(b.length()>0)b.append(" / ");b.append(source).append(": ").append(providerObservations.get(source));}}return b.length()>0?b.toString():providerInfo;}
+    private void removeGPS(){providerObservations.clear();providerInfo="";candidate=null;lastGood=null;observedAccuracy=null;healthState="waiting";nextCapture=0;if(listening){try{location.removeUpdates(this);}catch(SecurityException ignored){}listening=false;}}
     private void sync(){if(!ready||inflight||destroyed)return;lastSync=SystemClock.elapsedRealtime();inflight=true;final JSONArray send;try{send=batch(queue);}catch(Exception e){shutdown("Fila inválida");return;}final JSONObject telemetry=health();final int person=tech;final long sent=SystemClock.elapsedRealtime();net.execute(()->{try{JSONObject reply=JourneyTransport.sync(token,send,telemetry);long recv=SystemClock.elapsedRealtime();h.post(()->{if(destroyed)return;inflight=false;try{queue=remaining(queue,reply.getJSONArray("ack"));persist();if(!ending&&!reply.optBoolean("ended")&&queue.length()==0&&OfflineMarks.count(this,person)>0){net.execute(()->{try{OfflineMarks.flush(this,person);}catch(Exception ignored){}});}if(reply.optBoolean("ended")){ending=true;removeGPS();}else applyGrant(reply,sent,recv);if(ending&&queue.length()==0){store.clear();shutdown("Jornada encerrada · dados sincronizados");}else if(ending)sync();else if(reply.optInt("dropped")>0)announce("Eventos recusados · confira com a gestão");}catch(Exception x){shutdown("Sincronização interrompida; confira fila local");}});}catch(Exception e){h.post(()->{if(destroyed)return;inflight=false;failures++;if(e instanceof JourneyTransport.HttpError&&(((JourneyTransport.HttpError)e).code==401||((JourneyTransport.HttpError)e).code==403)){removeGPS();shutdown("Autorização revogada · fila protegida para conferência");}else if(ending)shutdown("Jornada encerrada · sincronize pendências ao reconectar");else announce("Sem comunicação · fila local "+queue.length());});}});}
     private void finish(String reason){if(ending)return;ending=true;removeGPS();if(!ready){shutdown(reason);return;}add("stop",null,Math.min(now(),expires));announce(reason);sync();}
     private void shutdown(String text){removeGPS();status=text;running=false;h.removeCallbacks(tick);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
