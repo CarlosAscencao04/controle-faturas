@@ -32,5 +32,6 @@ final class JourneyTransport {
         String current=CookieManager.getInstance().getCookie(ORIGIN+"/mobile/");
         return request("/jornada/api/start/",new JSONObject().put("consent","jornada24-v1"),cookie,boot.getString("csrf"),null);
     }
-    static JSONObject sync(String token,JSONArray events) throws Exception {return request("/jornada/api/sync/",new JSONObject().put("events",events),null,null,token);}
+    static JSONObject sync(String token,JSONArray events) throws Exception {return sync(token,events,null);}
+    static JSONObject sync(String token,JSONArray events,JSONObject health) throws Exception {JSONObject d=new JSONObject().put("events",events);if(health!=null)d.put("health",health);return request("/jornada/api/sync/",d,null,null,token);}
 }
