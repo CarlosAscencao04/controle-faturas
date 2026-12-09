@@ -1,1 +1,52 @@
 
+name: Compilar TECHPOINT APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Obter projeto
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Conferir certificado publico
+        shell: bash
+        run: |
+          set -euo pipefail
+          cert=app/src/main/res/raw/techpoint_ca.cer
+          test -f "$cert" || { echo 'Falta o certificado publico techpoint_ca.cer. Execute preparar_certificado.py e envie a pasta app atualizada.'; exit 1; }
+          openssl x509 -inform DER -in "$cert" -noout -subject -fingerprint -sha256 -checkend 0
+          openssl x509 -inform DER -in "$cert" -noout -ext basicConstraints | grep -q 'CA:TRUE'
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Configurar Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Preparar Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Compilar APK de homologacao
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Conferir assinatura e gerar SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p entrega
+          cp app/build/outputs/apk/debug/app-debug.apk entrega/TECHPOINT_V2_4.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs entrega/TECHPOINT_V2_4.apk
+          (cd entrega && sha256sum TECHPOINT_V2_4.apk > SHA256.txt)
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TECHPOINT-APK-V2.4
+          path: entrega/
+          if-no-files-found: error
+          retention-days: 7
