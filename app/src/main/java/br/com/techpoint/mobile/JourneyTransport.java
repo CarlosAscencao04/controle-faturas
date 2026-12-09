@@ -10,7 +10,9 @@ import org.json.*;
 /** Only the configured HTTPS origin; platform certificate validation remains enabled. */
 final class JourneyTransport {
     static final String ORIGIN="https://192.168.114.207:8001";
-    static final class HttpError extends IOException { final int code; HttpError(int code,String phase,String reason){super("HTTP "+code+" · "+phase+(reason.isEmpty()?"":" · "+reason));this.code=code;} }
+    static final class HttpError extends IOException { final int code; final String reason; HttpError(int code,String phase,String reason){super("HTTP "+code+" · "+phase+(reason.isEmpty()?"":" · "+reason));this.code=code;this.reason=reason;}
+        boolean oldGpsDenied(){return code==403 && (reason.equals("Autorização encerrada") || reason.equals("Jornada alterada"));}
+        boolean oldMarkDenied(){return code==403 && reason.equals("Autorização indisponível; preserve a fila para conferência");} }
     static JSONObject request(String path, JSONObject data, String cookie, String csrf, String bearer) throws Exception {
         if(!path.startsWith("/jornada/api/"))throw new IOException("Rota inválida");
         HttpsURLConnection c=(HttpsURLConnection)new URL(ORIGIN+path).openConnection();

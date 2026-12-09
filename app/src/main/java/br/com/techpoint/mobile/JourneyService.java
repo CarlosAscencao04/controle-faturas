@@ -54,16 +54,27 @@ public final class JourneyService extends Service implements LocationListener {
     }
     private void authorize(String cookie){inflight=true;net.execute(()->{try{
             JSONObject b=JourneyTransport.bootstrap(cookie);int person=b.getInt("tech");JourneyStore local=new JourneyStore(this,person);JSONObject previous=local.read();
-            if(previous!=null){flushPrevious(local,previous);}
+            if(previous!=null){flushOrRetain(this,person,local,previous);}
             OfflineMarks.flush(this,person);
+            final int held=JourneyStore.heldCount(this,person)+OfflineMarks.heldCount(this,person);
             long sent=SystemClock.elapsedRealtime();JSONObject grant=JourneyTransport.start(cookie,b);long received=SystemClock.elapsedRealtime();
-            h.post(()->{if(destroyed)return;inflight=false;if(ending){shutdown("Autorização cancelada; sem coleta");return;}try{tech=person;store=local;token=grant.getString("token");queue=new JSONArray();applyGrant(grant,sent,received);ready=true;persist();announce("Monitoramento autorizado");}catch(Exception e){shutdown("Não foi possível proteger a fila local");}});
+            h.post(()->{if(destroyed)return;inflight=false;if(ending){shutdown("Autorização cancelada; sem coleta");return;}try{tech=person;store=local;token=grant.getString("token");queue=new JSONArray();applyGrant(grant,sent,received);ready=true;persist();announce("Monitoramento autorizado"+(held>0?" · "+held+" arquivo(s) anterior(es) protegido(s) para conferência":""));}catch(Exception e){shutdown("Não foi possível proteger a fila local");}});
         }catch(Exception e){h.post(()->{if(!destroyed){inflight=false;shutdown("Jornada não iniciada: "+safe(e));}});}});}
     private static String safe(Exception e){if(e instanceof JourneyTransport.HttpError)return e.getMessage();return "conexão, autorização ou armazenamento indisponível";}
     private void applyGrant(JSONObject g,long sent,long received)throws Exception{if(received-sent>5000)throw new IllegalStateException("Latência excessiva");long candidate=g.getLong("server")+(received-sent)/2;long local=SystemClock.elapsedRealtime();candidate+=Math.max(0,local-received);anchor=ready?Math.max(now(),candidate):candidate;anchorElapsed=local;guard=Math.max(2000,received-sent+500);lease=g.getLong("lease");expires=g.getLong("expires");uploadUntil=g.getLong("uploadUntil");windows=g.getJSONArray("windows");interval=g.getInt("interval");if(interval!=15&&interval!=30&&interval!=60&&interval!=120)throw new IllegalStateException();}
     private void persist() throws Exception {if(store!=null)store.save(new JSONObject().put("token",token).put("events",queue).put("uploadUntil",uploadUntil));}
     private static JSONArray batch(JSONArray q)throws Exception{JSONArray out=new JSONArray();for(int i=0;i<Math.min(200,q.length());i++)out.put(q.getJSONObject(i));return out;}
     private static JSONArray remaining(JSONArray q,JSONArray ack)throws Exception{HashSet<String> ids=new HashSet<>();for(int i=0;i<ack.length();i++)ids.add(ack.getString(i));JSONArray out=new JSONArray();for(int i=0;i<q.length();i++)if(!ids.contains(q.getJSONObject(i).getString("id")))out.put(q.getJSONObject(i));return out;}
+    /** Never reuse or renew a refused bearer. Preserve the old queue before requesting a fresh grant. */
+    static void flushOrRetain(Context ctx,int person,JourneyStore local,JSONObject previous)throws Exception{
+        try{flushPrevious(local,previous);}
+        catch(JourneyTransport.HttpError e){
+            if(!e.oldGpsDenied())throw e;
+            JSONObject pending=local.read();
+            if(pending==null)throw new java.io.IOException("Fila anterior indisponível");
+            JourneyStore.retainPrevious(ctx,person,local,pending,e.reason);
+        }
+    }
     /** Pending transmission only, no GPS access. Called after a fresh login to the same technician. */
     static void flushPrevious(JourneyStore local,JSONObject previous)throws Exception{
         JSONArray q=previous.getJSONArray("events");String tok=previous.getString("token");
