@@ -6,8 +6,8 @@ android {
         applicationId 'br.com.techpoint.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 20504
-        versionName '2.5.4'
+        versionCode 20607
+        versionName '2.6.7'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes { release { minifyEnabled false } }

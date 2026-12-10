@@ -15,6 +15,7 @@ final class JourneyTransport {
         boolean oldMarkDenied(){return code==403 && reason.equals("Autorização indisponível; preserve a fila para conferência");} }
     static JSONObject request(String path, JSONObject data, String cookie, String csrf, String bearer) throws Exception {
         if(!path.startsWith("/jornada/api/"))throw new IOException("Rota inválida");
+        long started=android.os.SystemClock.elapsedRealtime();
         HttpsURLConnection c=(HttpsURLConnection)new URL(ORIGIN+path).openConnection();
         c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(5000);c.setUseCaches(false);
         c.setRequestProperty("Accept","application/json");
@@ -24,10 +25,11 @@ final class JourneyTransport {
         try {
             if(data!=null){byte[] b=data.toString().getBytes(StandardCharsets.UTF_8);c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");c.setFixedLengthStreamingMode(b.length);try(OutputStream out=c.getOutputStream()){out.write(b);}}
             int code=c.getResponseCode();
+            MobileDiagnostics.http(code,android.os.SystemClock.elapsedRealtime()-started);
             if(code<200||code>=300)throw describe(c,code,path);
             if(cookie!=null){for(java.util.Map.Entry<String,java.util.List<String>> h:c.getHeaderFields().entrySet())if(h.getKey()!=null&&h.getKey().equalsIgnoreCase("Set-Cookie"))for(String v:h.getValue())CookieManager.getInstance().setCookie(ORIGIN,v);}
             try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){buf.write(b,0,n);if(buf.size()>512000)throw new IOException("Resposta muito grande");}return new JSONObject(buf.toString("UTF-8"));}
-        } finally {c.disconnect();}
+        } catch(Exception e){if(!(e instanceof HttpError))MobileDiagnostics.failure(e);throw e;} finally {c.disconnect();}
     }
     private static String phase(String path){
         if(path.endsWith("/bootstrap/"))return "verificação da sessão";
